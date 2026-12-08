@@ -203,6 +203,7 @@ function App() {
   const highRiskCount = cities.filter((item) => item.risk === "Crítico" || item.risk === "Alto").length;
   const projectedRiskCount = cities.filter((item) => forecastDemand(item, 8).firstPressureWeek !== null).length;
 
+  const content = useMemo(() => {
     if (page === "overview") return (
       <>
         <section className="page-heading">
