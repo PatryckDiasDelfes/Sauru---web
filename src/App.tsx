@@ -9,153 +9,14 @@ import { demoMunicipalities as cities, getMunicipalityByName } from "./data/demo
 import type { ForecastResult } from "./application/forecasting/forecastService";
 import type { ForecastHorizonWeeks } from "./domain/models/municipality";
 
-type Page = "overview" | "map" | "forecasts" | "cities" | "planning" | "data";
-type IconName =
-  | "grid"
-  | "map"
-  | "trend"
-  | "building"
-  | "route"
-  | "database"
-  | "bell"
-  | "search"
-  | "arrow"
-  | "beds"
-  | "users"
-  | "activity"
-  | "alert"
-  | "check"
-  | "info"
-  | "chevron"
-  | "clock"
-  | "download"
-  | "sliders";
-
-const nav: { id: Page; label: string; icon: IconName }[] = [
-  { id: "overview", label: "Visão geral", icon: "grid" },
-  { id: "map", label: "Mapa de saúde", icon: "map" },
-  { id: "forecasts", label: "Previsões", icon: "trend" },
-  { id: "cities", label: "Municípios", icon: "building" },
-  { id: "planning", label: "Planejamento", icon: "route" },
-  { id: "data", label: "Dados e indicadores", icon: "database" },
-];
-
-const Icon = ({ name, size = 18 }: { name: IconName; size?: number }) => {
-  const paths: Record<IconName, React.ReactNode> = {
-    grid: <><rect x="3" y="3" width="7" height="7" rx="1" /><rect x="14" y="3" width="7" height="7" rx="1" /><rect x="3" y="14" width="7" height="7" rx="1" /><rect x="14" y="14" width="7" height="7" rx="1" /></>,
-    map: <><path d="m3 6 5-3 8 3 5-3v15l-5 3-8-3-5 3Z" /><path d="M8 3v15M16 6v15" /></>,
-    trend: <><path d="M3 18 9 12l4 4 8-10" /><path d="M16 6h5v5" /></>,
-    building: <><path d="M4 21V5l8-3 8 3v16" /><path d="M9 21v-4h6v4M8 7h.01M12 7h.01M16 7h.01M8 11h.01M12 11h.01M16 11h.01" /></>,
-    route: <><circle cx="6" cy="19" r="3" /><circle cx="18" cy="5" r="3" /><path d="M6 16c0-5 12-3 12-8" /></>,
-    database: <><ellipse cx="12" cy="5" rx="8" ry="3" /><path d="M4 5v6c0 1.7 3.6 3 8 3s8-1.3 8-3V5M4 11v6c0 1.7 3.6 3 8 3s8-1.3 8-3v-6" /></>,
-    bell: <><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4" /></>,
-    search: <><circle cx="11" cy="11" r="7" /><path d="m20 20-4-4" /></>,
-    arrow: <><path d="M5 12h14M14 7l5 5-5 5" /></>,
-    beds: <><path d="M3 20v-9M21 20v-7a2 2 0 0 0-2-2H8v7M3 15h18M6 8h2a2 2 0 0 1 2 2v1H4V10a2 2 0 0 1 2-2Z" /></>,
-    users: <><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" /><circle cx="9" cy="7" r="4" /><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75" /></>,
-    activity: <><path d="M3 12h4l2-7 4 14 2-7h6" /></>,
-    alert: <><path d="M10.3 3.7 2.6 17a2 2 0 0 0 1.7 3h15.4a2 2 0 0 0 1.7-3L13.7 3.7a2 2 0 0 0-3.4 0Z" /><path d="M12 9v4M12 17h.01" /></>,
-    check: <path d="m5 12 4 4L19 6" />,
-    info: <><circle cx="12" cy="12" r="9" /><path d="M12 11v5M12 8h.01" /></>,
-    chevron: <path d="m9 18 6-6-6-6" />,
-    clock: <><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></>,
-    download: <><path d="M12 3v12M7 10l5 5 5-5M5 21h14" /></>,
-    sliders: <><path d="M4 7h10M18 7h2M4 17h2M10 17h10" /><circle cx="16" cy="7" r="2" /><circle cx="8" cy="17" r="2" /></>,
-  };
-  return <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{paths[name]}</svg>;
-};
-
-const Select = ({ value, onChange, children, label }: { value: string; onChange: (v: string) => void; children: React.ReactNode; label?: string }) => (
-  <label className="select-wrap">
-    {label && <span>{label}</span>}
-    <select value={value} onChange={(e) => onChange(e.target.value)}>{children}</select>
-  </label>
-);
-
-const Sparkline = ({ orange = false }: { orange?: boolean }) => (
-  <svg className="sparkline" viewBox="0 0 120 42" preserveAspectRatio="none">
-    <path d="M1 35 C15 31,19 32,29 24 S45 31,57 19 S72 21,82 13 S97 19,119 4" fill="none" stroke={orange ? "#FF5F00" : "#315845"} strokeWidth="2.2" />
-  </svg>
-);
-
-const CapacityChart = () => {
-  const shift = 0;
-  return (
-    <div className="chart-area">
-      <div className="y-labels"><span>400</span><span>300</span><span>200</span><span>100</span></div>
-      <svg viewBox="0 0 660 220" preserveAspectRatio="none">
-        {[20, 70, 120, 170, 220].map((y) => <line key={y} x1="0" x2="660" y1={y} y2={y} stroke="#E6E4DC" strokeWidth="1" />)}
-        <line x1="0" x2="660" y1={122} y2={122} stroke="#8C9991" strokeDasharray="6 5" />
-        <path d={`M0 ${178-shift} C55 ${170-shift},70 ${154-shift},125 ${160-shift} S210 ${135-shift},265 ${143-shift} S350 ${110-shift},405 ${120-shift} S490 ${86-shift},535 ${98-shift} S610 ${70-shift},660 ${78-shift}`} fill="none" stroke="#FF5F00" strokeWidth="3" />
-        <path d="M0 185 C60 180,90 166,135 171 S220 151,275 155 S355 132,410 138 S500 114,550 120 S620 105,660 110 L660 142 C610 137,590 148,545 150 S465 166,410 165 S330 183,275 180 S190 199,130 194 S50 207,0 204Z" fill="#FF5F0012" />
-        <circle cx="535" cy={98-shift} r="5" fill="#FF5F00" stroke="white" strokeWidth="3" />
-      </svg>
-      <div className="x-labels"><span>Mai</span><span>Jun</span><span>Jul</span><span>Ago</span><span>Set</span><span>Out</span><span>Nov</span></div>
-    </div>
-  );
-};
-
-const ForecastChart = ({ result }: { result: ForecastResult }) => {
-  const values = [result.currentDemand, ...result.points.map((point) => point.expected)];
-  const upper = [result.currentDemand, ...result.points.map((point) => point.upperBound)];
-  const lower = [result.currentDemand, ...result.points.map((point) => point.lowerBound)];
-  const maximum = Math.max(result.capacity, ...upper, 1) * 1.12;
-  const x = (index: number) => (index / Math.max(1, values.length - 1)) * 900;
-  const y = (value: number) => 290 - (value / maximum) * 250;
-  const linePath = values.map((value, index) => `${index === 0 ? "M" : "L"}${x(index)} ${y(value)}`).join(" ");
-  const upperPath = upper.map((value, index) => `${index === 0 ? "M" : "L"}${x(index)} ${y(value)}`).join(" ");
-  const lowerPath = lower.map((value, index) => `L${x(lower.length - 1 - index)} ${y(lower[lower.length - 1 - index])}`).join(" ");
-  const capacityY = y(result.capacity);
-  const peakX = x(result.peakWeek);
-  const peakY = y(result.peakDemand);
-
-  return (
-    <div className="forecast-chart">
-      <svg viewBox="0 0 900 330" preserveAspectRatio="none" role="img" aria-label="Projeção heurística de demanda e faixa de sensibilidade">
-        {[35, 95, 155, 215, 275].map((lineY) => <line key={lineY} x1="0" x2="900" y1={lineY} y2={lineY} stroke="#E5E3DB" />)}
-        <path d={`${upperPath} ${lowerPath} Z`} fill="#FF5F001A" />
-        <line x1="0" x2="900" y1={capacityY} y2={capacityY} stroke="#769082" strokeWidth="2" strokeDasharray="7 6" />
-        <path d={linePath} fill="none" stroke="#FF5F00" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" />
-        <circle cx={peakX} cy={peakY} r="6" fill="#FF5F00" stroke="white" strokeWidth="3" />
-        <text x={Math.min(peakX + 10, 790)} y={Math.max(peakY - 12, 22)} fill="#9B4113" fontSize="12" fontWeight="700">Pico: {Math.ceil(result.peakDemand)}</text>
-        <text x="8" y="315" fill="#8C8278" fontSize="12">Atual</text>
-        <text x="810" y="315" fill="#8C8278" fontSize="12">Semana {result.points.length}</text>
-      </svg>
-      <div className="chart-legend">
-        <span><i className="observed" /> Demanda atual</span>
-        <span><i className="projected" /> Projeção heurística</span>
-        <span><i className="interval" /> Faixa de sensibilidade</span>
-        <span><i className="capacity" /> Capacidade informada</span>
-      </div>
-    </div>
-  );
-};
-
-const HealthMap = ({ selected, onSelect, large = false }: { selected: string; onSelect: (name: string) => void; large?: boolean }) => {
-  const shapes = [
-    ["Chapecó", "M35 132 L105 70 L190 78 L205 142 L143 183 L69 174Z"],
-    ["Lages", "M205 142 L290 111 L360 146 L337 213 L255 232 L143 183Z"],
-    ["Joinville", "M290 40 L393 31 L445 69 L390 120 L290 111Z"],
-    ["Blumenau", "M290 111 L390 120 L415 175 L337 213 L360 146Z"],
-    ["Florianópolis", "M337 213 L415 175 L450 236 L400 270 L330 260Z"],
-    ["Criciúma", "M255 232 L337 213 L330 260 L285 302 L215 278Z"],
-  ];
-  return (
-    <svg className={large ? "health-map large" : "health-map"} viewBox="0 0 490 330">
-      <path d="M31 127 98 66 183 67 263 29 391 20 458 65 399 124 466 233 410 282 330 279 285 315 207 287 181 213 59 184Z" fill="#E7E4DB" stroke="#D3D0C8" strokeWidth="3" />
-      {shapes.map(([name, d]) => {
-        const city = cities.find((c) => c.name === name)!;
-        const active = selected === name;
-        return <path key={name} d={d} fill={active ? "#203D30" : city.color} opacity={active ? 1 : .8} stroke="#F4F2EA" strokeWidth="4" className="map-region" onClick={() => onSelect(name)} />;
-      })}
-      {large && shapes.map(([name]) => {
-        const pos: Record<string, [number, number]> = { Chapecó: [112, 131], Lages: [270, 180], Joinville: [365, 72], Blumenau: [370, 152], Florianópolis: [392, 230], Criciúma: [285, 265] };
-        return <g key={name} className="map-label" onClick={() => onSelect(name)}><circle cx={pos[name][0]} cy={pos[name][1]} r="4" /><text x={pos[name][0] + 8} y={pos[name][1] + 4}>{name}</text></g>;
-      })}
-    </svg>
-  );
-};
-
+import { CapacityChart } from "./components/CapacityChart";
+import { ForecastChart } from "./components/ForecastChart";
+import { HealthMap } from "./components/HealthMap";
+import { Icon } from "./components/Icon";
+import { Select } from "./components/Select";
+import { Sparkline } from "./components/Sparkline";
+import { AppShell } from "./layout/AppShell";
+import { nav, type Page } from "./layout/navigation";
 function App() {
   const [page, setPage] = useState<Page>("overview");
   const [selectedCity, setSelectedCity] = useState("Lages");
@@ -409,7 +270,7 @@ function App() {
   }, [page, selectedCity, horizon, destination, transfer, maxDistanceKm, respectCapacity, keepSafetyReserve, city, destinationCity, forecast, scenario, alternatives, nearestMunicipalities]);
 
   return (
-    <div className="app-shell">
+    <AppShell page={page} title={title} mobileNav={mobileNav} alertCount={projectedRiskCount} onNavigate={(nextPage) => { setPage(nextPage); setMobileNav(false); }} onToggleMobileNav={() => setMobileNav((current) => !current)}>
       <aside className={`sidebar ${mobileNav ? "open" : ""}`}>
         <div className="brand"><div className="brand-mark"><span>S</span></div><div><strong>SAURU</strong><small>HEALTH INTELLIGENCE</small></div></div>
         <div className="workspace"><small>AMBIENTE</small><div className="workspace-current"><span><i>SC</i><b>Gestão Estadual</b></span></div></div>
@@ -420,7 +281,7 @@ function App() {
         <header><button className="mobile-menu" onClick={() => setMobileNav(!mobileNav)}>☰</button><div className="breadcrumb"><span>SAURU</span><Icon name="chevron" size={14} /><b>{title}</b></div><div className="header-tools"><button className="search-button" disabled title="Busca global ainda não implementada"><Icon name="search" /><span>Busca indisponível</span></button><button className="notification" disabled aria-label="Notificações indisponíveis"><Icon name="bell" /></button><span className="header-avatar" title="Perfil demonstrativo">GD</span></div></header>
         <div className="page-content">{content}</div>
       </main>
-    </div>
+    </AppShell>
   );
 }
 
