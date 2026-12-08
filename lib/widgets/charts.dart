@@ -90,8 +90,8 @@ class CapacityChart extends StatelessWidget {
         ]),
       ),
       const SizedBox(height: 6),
-      const Padding(
-        padding: EdgeInsets.only(left: 30),
+      Padding(
+        padding: const EdgeInsets.only(left: 30),
         child: Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
           for (final m in ['Mai', 'Jun', 'Jul', 'Ago', 'Set', 'Out', 'Nov']) Text(m, style: label),
         ]),
@@ -143,7 +143,7 @@ class HealthMap extends StatelessWidget {
   Widget build(BuildContext context) => AspectRatio(
         aspectRatio: 490 / 330,
         child: LayoutBuilder(builder: (context, c) {
-          final scale = c.maxWidth / 490;
+          final scale = (c.maxWidth / 490).toDouble();
           return GestureDetector(
             onTapUp: (d) {
               final p = d.localPosition / scale;
@@ -163,7 +163,7 @@ class _MapPainter extends CustomPainter {
   _MapPainter(this.selected, this.large);
   @override
   void paint(Canvas canvas, Size size) {
-    final k = size.width / 490;
+    final k = (size.width / 490).toDouble();
     canvas.scale(k, k);
     final outline = svgPath('M31 127 98 66 183 67 263 29 391 20 458 65 399 124 466 233 410 282 330 279 285 315 207 287 181 213 59 184Z'
         .replaceFirst('M31 127 ', 'M31 127 L'));
@@ -181,7 +181,7 @@ class _MapPainter extends CustomPainter {
           text: TextSpan(text: e.key, style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w700, shadows: [Shadow(blurRadius: 3, color: Colors.black45)])),
           textDirection: TextDirection.ltr,
         )..layout();
-        tp.paint(canvas, e.value + Offset(8, -tp.height / 2));
+        tp.paint(canvas, e.value + Offset(8.0, -tp.height / 2));
       }
     }
   }

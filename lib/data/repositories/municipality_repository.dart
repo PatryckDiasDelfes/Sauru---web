@@ -1,4 +1,3 @@
-import '../../domain/models/city.dart';
 import '../demo_data.dart';
 
 abstract interface class MunicipalityRepository {

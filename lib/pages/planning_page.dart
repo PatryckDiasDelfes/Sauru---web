@@ -276,7 +276,7 @@ class _RangeControl extends StatelessWidget {
               Text(valueLabel, style: const TextStyle(fontWeight: FontWeight.w700)),
             ],
           ),
-          Slider(value: value.clamp(min, max), min: min, max: max, onChanged: onChanged),
+          Slider(value: value.clamp(min, max).toDouble(), min: min, max: max, onChanged: onChanged),
         ],
       );
 }

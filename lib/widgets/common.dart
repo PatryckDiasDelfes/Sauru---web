@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import '../data.dart';
 import '../theme.dart';
 
 /// Grade responsiva: distribui filhos em colunas conforme a largura.
