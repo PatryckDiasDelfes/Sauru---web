@@ -119,3 +119,32 @@ select { appearance: none; border: 1px solid #deddd7; background: white url("dat
   .route-visual { align-items: flex-start; }.route-line { min-width: 50px; }.scenario-cards button { grid-template-columns: 30px 1fr 70px 20px; }.scenario-cards button > span:nth-of-type(4) { display: none; }
   .table-head { display: none; }.table-row { grid-template-columns: 1fr 1fr; padding: 10px; }.table-row span:before { content: attr(data-label); display: block; color: #9a9d97; font-size: 6px; margin-bottom: 2px; }
 }
+
+
+/* SAURU architecture and interaction refinements */
+.workspace-current {
+  border: 1px solid #ffffff18;
+  border-radius: 7px;
+  color: white;
+  background: #ffffff09;
+  width: 100%;
+  padding: 9px;
+}
+.workspace-current > span { display: flex; align-items: center; gap: 9px; }
+.workspace-current i {
+  width: 28px; height: 28px; border-radius: 4px;
+  background: #ffffff14; display: grid; place-items: center;
+  font-style: normal; font-size: 10px;
+}
+.workspace-current b { font-size: 12px; }
+button:disabled {
+  cursor: not-allowed !important;
+  opacity: .52;
+}
+.forecast-methodology, .simulation-footnote {
+  color: #777b76;
+  font-size: 10px;
+  line-height: 1.55;
+}
+.forecast-methodology { padding: 0 18px 16px; }
+.simulation-footnote { margin-top: 12px; }
