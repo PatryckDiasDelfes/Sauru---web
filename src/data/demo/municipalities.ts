@@ -5,7 +5,7 @@ import type { Municipality } from "../../domain/models/municipality";
  * Demanda/capacidade estão expressas como atendimentos por semana.
  * Coordenadas são aproximadas e servem somente à demonstração de distância.
  */
-export const demoMunicipalities: Municipality[] = [
+export const demoMunicipalities: readonly Municipality[] = [
   { name: "Lages", region: "Serra", pressure: 91, demand: 284, capacity: 350, trend: 18, risk: "Crítico", color: "#FF5F00", beds: 210, occupancy: 94, professionals: 1260, equipment: 87, latitude: -27.815, longitude: -50.326 },
   { name: "Chapecó", region: "Oeste", pressure: 78, demand: 312, capacity: 400, trend: 11, risk: "Alto", color: "#E8982F", beds: 276, occupancy: 86, professionals: 1498, equipment: 112, latitude: -27.100, longitude: -52.615 },
   { name: "Joinville", region: "Norte", pressure: 72, demand: 510, capacity: 620, trend: 8, risk: "Alto", color: "#E8982F", beds: 468, occupancy: 83, professionals: 2841, equipment: 194, latitude: -26.304, longitude: -48.848 },

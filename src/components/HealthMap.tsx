@@ -1,4 +1,5 @@
-import { demoMunicipalities as cities } from "../data/demo/municipalities";
+import { municipalityRepository } from "../data/repositories/municipalityRepository";
+const cities = municipalityRepository.getAll();
 export const HealthMap = ({ selected, onSelect, large = false }: { selected: string; onSelect: (name: string) => void; large?: boolean }) => {
   const shapes = [
     ["Chapecó", "M35 132 L105 70 L190 78 L205 142 L143 183 L69 174Z"],

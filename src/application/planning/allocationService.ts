@@ -108,7 +108,7 @@ export function simulateAllocation(
 
 export function rankAllocationAlternatives(
   origin: Municipality,
-  candidates: Municipality[],
+  candidates: readonly Municipality[],
   requestedTransfer: number,
   constraints: AllocationConstraints,
 ): AllocationScenario[] {

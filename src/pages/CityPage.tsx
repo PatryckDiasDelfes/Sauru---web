@@ -1,10 +1,7 @@
 import { Icon, type IconName } from "../components/Icon";
 import { Select } from "../components/Select";
-import { Sparkline } from "../components/Sparkline";
-import { CapacityChart } from "../components/CapacityChart";
-import { ForecastChart } from "../components/ForecastChart";
-import { HealthMap } from "../components/HealthMap";
-import { demoMunicipalities as cities } from "../data/demo/municipalities";
+import { municipalityRepository } from "../data/repositories/municipalityRepository";
+const cities = municipalityRepository.getAll();
 import type { Municipality } from "../domain/models/municipality";
 interface CityPageProps {
   city: Municipality;
@@ -17,7 +14,7 @@ export function CityPage({ city, selectedCity, selectCity, setPage }: CityPagePr
       <>
         <section className="page-heading city-head"><div><p className="eyebrow">DIAGNÓSTICO MUNICIPAL</p><div className="city-title"><h1>{selectedCity}</h1><span className={`status ${city.risk === "Crítico" ? "critical" : ""}`}>{city.risk}</span></div><p>{city.region} • Fixture demonstrativo • referência temporal não validada</p></div><Select value={selectedCity} onChange={selectCity}>{cities.map(c => <option key={c.name}>{c.name}</option>)}</Select></section>
         <div className="demo-note small"><Icon name="info" /><span>Perfil construído com <strong>dados fictícios para demonstração</strong>. Não utilizar para decisão clínica ou autorização de transferência.</span></div>
-        <section className="municipal-hero"><div className="pressure-ring" style={{ "--score": `${city.pressure * 3.6}deg` } as React.CSSProperties}><span><b>{city.pressure}</b><small>PRESSÃO</small></span></div><div className="municipal-summary"><small>LEITURA EXECUTIVA</small><h2>Pressão crescente sobre a rede municipal</h2><p>{city.demand > city.capacity ? "A demanda do fixture supera a capacidade semanal informada." : "A capacidade semanal informada supera a demanda atual do fixture."} Tendência mensal ilustrativa: {city.trend > 0 ? "+" : ""}{city.trend}%.</p><div><span><i className="critical-mark" /> Capacidade em atenção</span><span><i className="high-mark" /> Tendência de alta</span></div></div><button className="primary-btn" onClick={() => setPage("planning")}>Planejar resposta <Icon name="arrow" /></button></section>
+        <section className="municipal-hero"><div className="pressure-ring" style={{ "--score": `${city.pressure * 3.6}deg` } as React.CSSProperties}><span><b>{city.pressure}</b><small>PRESSÃO</small></span></div><div className="municipal-summary"><small>LEITURA EXECUTIVA</small><h2>{city.demand > city.capacity ? "Demanda supera capacidade informada" : city.trend > 0 ? "Demanda em tendência de alta" : "Capacidade acima da demanda no fixture"}</h2><p>{city.demand > city.capacity ? "A demanda do fixture supera a capacidade semanal informada." : "A capacidade semanal informada supera a demanda atual do fixture."} Tendência mensal ilustrativa: {city.trend > 0 ? "+" : ""}{city.trend}%.</p><div><span><i className={city.demand > city.capacity ? "critical-mark" : "high-mark"} /> {city.demand > city.capacity ? "Demanda acima da capacidade" : "Capacidade informada suficiente"}</span><span><i className={city.trend > 0 ? "high-mark" : "critical-mark"} /> {city.trend > 0 ? "Tendência de alta" : city.trend < 0 ? "Tendência de queda" : "Tendência estável"}</span></div></div><button className="primary-btn" onClick={() => setPage("planning")}>Planejar resposta <Icon name="arrow" /></button></section>
         <section className="resource-grid">
           {[["Leitos (fixture)", city.beds, "cadastro demonstrativo", "beds"], ["Profissionais (fixture)", city.professionals.toLocaleString("pt-BR"), "quantidade demonstrativa", "users"], ["Equipamentos (fixture)", city.equipment, "quantidade demonstrativa", "activity"], ["Capacidade semanal", city.capacity, "atendimentos/semana", "database"]].map((r) => <article className="resource-card" key={r[0] as string}><i><Icon name={r[3] as IconName} /></i><span><small>{r[0]}</small><b>{r[1]}</b><em>{r[2]}</em></span></article>)}
         </section>

@@ -1,10 +1,7 @@
 import { Icon } from "../components/Icon";
 import { Select } from "../components/Select";
-import { Sparkline } from "../components/Sparkline";
-import { CapacityChart } from "../components/CapacityChart";
-import { ForecastChart } from "../components/ForecastChart";
-import { HealthMap } from "../components/HealthMap";
-import { demoMunicipalities as cities } from "../data/demo/municipalities";
+import { municipalityRepository } from "../data/repositories/municipalityRepository";
+const cities = municipalityRepository.getAll();
 import type { AllocationScenario } from "../application/planning/allocationService";
 import type { Municipality } from "../domain/models/municipality";
 interface PlanningPageProps {

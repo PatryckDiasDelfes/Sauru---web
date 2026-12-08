@@ -5,7 +5,7 @@ import {
   rankAllocationAlternatives,
   simulateAllocation,
 } from "./application/planning/allocationService";
-import { demoMunicipalities as cities, getMunicipalityByName } from "./data/demo/municipalities";
+import { municipalityRepository } from "./data/repositories/municipalityRepository";
 import type { ForecastHorizonWeeks } from "./domain/models/municipality";
 import { AppShell } from "./layout/AppShell";
 import { nav, type Page } from "./layout/navigation";
@@ -15,6 +15,8 @@ import { ForecastPage } from "./pages/ForecastPage";
 import { CityPage } from "./pages/CityPage";
 import { PlanningPage } from "./pages/PlanningPage";
 import { DataPage } from "./pages/DataPage";
+
+const cities = municipalityRepository.getAll();
 
 function App() {
   const [page, setPage] = useState<Page>("overview");
@@ -27,8 +29,8 @@ function App() {
   const [respectCapacity, setRespectCapacity] = useState(true);
   const [keepSafetyReserve, setKeepSafetyReserve] = useState(true);
 
-  const city = getMunicipalityByName(selectedCity);
-  const destinationCity = getMunicipalityByName(destination);
+  const city = municipalityRepository.getByName(selectedCity);
+  const destinationCity = municipalityRepository.getByName(destination);
   const horizonWeeks: ForecastHorizonWeeks = horizon.startsWith("8")
     ? 8
     : horizon.startsWith("24")
