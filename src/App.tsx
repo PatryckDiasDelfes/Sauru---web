@@ -78,8 +78,8 @@ const Sparkline = ({ orange = false }: { orange?: boolean }) => (
   </svg>
 );
 
-const CapacityChart = ({ disease = "Síndromes respiratórias" }: { disease?: string }) => {
-  const shift = disease === "Dengue" ? 12 : disease === "Trauma" ? -10 : 0;
+const CapacityChart = () => {
+  const shift = 0;
   return (
     <div className="chart-area">
       <div className="y-labels"><span>400</span><span>300</span><span>200</span><span>100</span></div>
@@ -218,9 +218,9 @@ function App() {
         </section>
         <section className="dashboard-grid">
           <article className="panel chart-panel">
-            <div className="panel-head"><div><h2>Demanda projetada × capacidade</h2><p>Série ilustrativa • dados fictícios</p></div></div>
+            <div className="panel-head"><div><h2>Série ilustrativa de demanda × capacidade</h2><p>Curva conceitual • dados fictícios, não série temporal</p></div></div>
             <CapacityChart />
-            <div className="chart-footer"><span><i className="line orange-line" /> Demanda estimada</span><span><i className="line dash-line" /> Capacidade operacional</span><button onClick={() => setPage("forecasts")}>Analisar previsão <Icon name="arrow" /></button></div>
+            <div className="chart-footer"><span><i className="line orange-line" /> Curva ilustrativa</span><span><i className="line dash-line" /> Linha de referência ilustrativa</span><button onClick={() => setPage("forecasts")}>Analisar previsão <Icon name="arrow" /></button></div>
           </article>
           <article className="panel risk-panel">
             <div className="panel-head"><div><h2>Municípios sob pressão</h2><p>Priorizados pelo índice composto</p></div><button className="text-btn" onClick={() => setPage("map")}>Ver mapa</button></div>
@@ -232,12 +232,16 @@ function App() {
             <div className="map-scale"><span>Estável</span><i /><i /><i /><i /><span>Crítico</span></div>
           </article>
           <article className="panel alerts-panel">
-            <div className="panel-head"><div><h2>Alertas para decisão</h2><p>Ordenados por impacto potencial</p></div><span className="count">07 prioritários</span></div>
-            {[
-              ["Lages", "Demanda respiratória pode superar a capacidade em 12 dias.", "Crítico", "Há 8 min"],
-              ["Chapecó", "Crescimento contínuo de internações por três semanas.", "Alto", "Há 34 min"],
-              ["Joinville", "Pressão sobre leitos clínicos acima do limite definido.", "Alto", "Há 1h"],
-            ].map((a) => <button className="alert-row" key={a[0]} onClick={() => openCity(a[0])}><i className={a[2] === "Crítico" ? "critical-mark" : "high-mark"} /><span><b>{a[0]} · {a[2]}</b><small>{a[1]}</small></span><time>{a[3]}</time><Icon name="chevron" /></button>)}
+            <div className="panel-head"><div><h2>Cenários que merecem análise</h2><p>Gerados pelo cálculo heurístico de 8 semanas</p></div><span className="count">{projectedRiskCount} cenários</span></div>
+            {cities.map((alertCity) => {
+              const projected = forecastDemand(alertCity, 8);
+              if (projected.firstPressureWeek === null) return null;
+              return <button className="alert-row" key={alertCity.name} onClick={() => openCity(alertCity.name)}>
+                <i className={alertCity.risk === "Crítico" ? "critical-mark" : "high-mark"} />
+                <span><b>{alertCity.name} · {alertCity.risk}</b><small>A demanda do cenário pode superar a capacidade informada na semana {projected.firstPressureWeek}.</small></span>
+                <time>Fixture</time><Icon name="chevron" />
+              </button>;
+            })}
           </article>
         </section>
       </>
@@ -323,7 +327,7 @@ function App() {
 
     if (page === "cities") return (
       <>
-        <section className="page-heading city-head"><div><p className="eyebrow">DIAGNÓSTICO MUNICIPAL</p><div className="city-title"><h1>{selectedCity}</h1><span className={`status ${city.risk === "Crítico" ? "critical" : ""}`}>{city.risk}</span></div><p>{city.region} • Fixture demonstrativo • referência temporal não validada</p></div><Select value={selectedCity} onChange={setSelectedCity}>{cities.map(c => <option key={c.name}>{c.name}</option>)}</Select></section>
+        <section className="page-heading city-head"><div><p className="eyebrow">DIAGNÓSTICO MUNICIPAL</p><div className="city-title"><h1>{selectedCity}</h1><span className={`status ${city.risk === "Crítico" ? "critical" : ""}`}>{city.risk}</span></div><p>{city.region} • Fixture demonstrativo • referência temporal não validada</p></div><Select value={selectedCity} onChange={selectCity}>{cities.map(c => <option key={c.name}>{c.name}</option>)}</Select></section>
         <div className="demo-note small"><Icon name="info" /><span>Perfil construído com <strong>dados fictícios para demonstração</strong>. Não utilizar para decisão clínica ou autorização de transferência.</span></div>
         <section className="municipal-hero"><div className="pressure-ring" style={{ "--score": `${city.pressure * 3.6}deg` } as React.CSSProperties}><span><b>{city.pressure}</b><small>PRESSÃO</small></span></div><div className="municipal-summary"><small>LEITURA EXECUTIVA</small><h2>Pressão crescente sobre a rede municipal</h2><p>{city.demand > city.capacity ? "A demanda do fixture supera a capacidade semanal informada." : "A capacidade semanal informada supera a demanda atual do fixture."} Tendência mensal ilustrativa: {city.trend > 0 ? "+" : ""}{city.trend}%.</p><div><span><i className="critical-mark" /> Capacidade em atenção</span><span><i className="high-mark" /> Tendência de alta</span></div></div><button className="primary-btn" onClick={() => setPage("planning")}>Planejar resposta <Icon name="arrow" /></button></section>
         <section className="resource-grid">
@@ -390,15 +394,15 @@ function App() {
       <>
         <section className="page-heading compact"><div><p className="eyebrow">GOVERNANÇA E TRANSPARÊNCIA</p><h1>Dados e indicadores</h1><p>Entenda a origem, atualização e confiabilidade de cada informação.</p></div><button className="outline-btn" disabled title="Dicionário será publicado após a validação das fontes">Dicionário em preparação</button></section>
         <div className="data-disclaimer"><div><Icon name="database" /></div><span><h3>Base integralmente demonstrativa</h3><p>Este protótipo não possui integração ativa com DATASUS ou sistemas do SUS. Os registros abaixo descrevem fontes potenciais para uma futura implantação; todos os valores exibidos no produto são simulados.</p></span></div>
-        <section className="data-metrics"><article><small>INDICADORES CATALOGADOS</small><b>48</b><span>32 completos · 16 parciais</span></article><article><small>ÚLTIMA ATUALIZAÇÃO SIMULADA</small><b>14 mai</b><span>ciclo demonstrativo</span></article><article><small>COBERTURA TEMPORAL</small><b>24 meses</b><span>jan 2023 — dez 2024</span></article><article><small>CONFIANÇA MÉDIA DO MODELO</small><b>87%</b><span>varia por indicador</span></article></section>
-        <article className="panel data-table-panel"><div className="panel-head"><div><h2>Catálogo de fontes potenciais</h2><p>Status e qualidade esperada para uma implementação futura</p></div><div className="search-box"><Icon name="search" /><input placeholder="Buscar indicador..." /></div></div><div className="data-table"><div className="table-head"><span>FONTE POTENCIAL</span><span>CONJUNTO</span><span>PERÍODO</span><span>COMPLETUDE</span><span>TIPO NO PROTÓTIPO</span><span>STATUS</span></div>{[
-          ["CNES", "Estrutura e capacidade", "Mensal", "94%", "Estimado", "Completo"],
-          ["SIH/SUS", "Internações hospitalares", "Mensal", "89%", "Simulado", "Completo"],
-          ["SIA/SUS", "Produção ambulatorial", "Mensal", "86%", "Simulado", "Parcial"],
-          ["SIM", "Mortalidade", "Anual", "92%", "Simulado", "Completo"],
-          ["e-Gestor", "Atenção primária", "Quadrimestral", "78%", "Estimado", "Parcial"],
-        ].map(r => <div className="table-row" key={r[0]}>{r.map((x, i) => <span key={i} data-label={["Fonte", "Conjunto", "Período", "Completude", "Tipo", "Status"][i]}>{i === 5 ? <em className={x === "Completo" ? "complete" : "partial"}>{x}</em> : x}</span>)}</div>)}</div></article>
-        <section className="method-grid"><article><Icon name="check" /><div><h3>Observado × estimado</h3><p>Cada indicador deve ser rotulado por sua natureza. Neste protótipo, todos são simulados ou estimados.</p></div></article><article><Icon name="trend" /><div><h3>Confiabilidade preditiva</h3><p>Intervalos de incerteza aumentam com o horizonte e variam conforme volume e completude.</p></div></article><article><Icon name="clock" /><div><h3>Defasagem das fontes</h3><p>Uma implantação real deverá respeitar os diferentes ciclos de consolidação de cada sistema.</p></div></article></section>
+        <section className="data-metrics"><article><small>ARQUIVOS CSV IMPORTADOS</small><b>0</b><span>aguardando bases do proponente</span></article><article><small>MUNICÍPIOS NO FIXTURE</small><b>6</b><span>amostra demonstrativa</span></article><article><small>INTEGRAÇÕES ATIVAS</small><b>0</b><span>DATASUS ainda não conectado</span></article><article><small>MODELOS VALIDADOS</small><b>0</b><span>nenhum modelo de ML treinado</span></article></section>
+        <article className="panel data-table-panel"><div className="panel-head"><div><h2>Fontes previstas para integração</h2><p>Referências candidatas; nenhuma fonte está conectada neste protótipo.</p></div></div><div className="data-table"><div className="table-head"><span>FONTE</span><span>CONJUNTO</span><span>PERIODICIDADE ESPERADA</span><span>IMPORTAÇÃO</span><span>USO PREVISTO</span><span>STATUS</span></div>{[
+          ["CNES", "Estrutura e capacidade", "Mensal", "Não importado", "Capacidade instalada", "Pendente"],
+          ["SIH/SUS", "Internações hospitalares", "Mensal", "Não importado", "Demanda hospitalar", "Pendente"],
+          ["SIA/SUS", "Produção ambulatorial", "Mensal", "Não importado", "Atendimentos e exames", "Pendente"],
+          ["SIM", "Mortalidade", "Anual", "Não importado", "Indicadores de desfecho", "Pendente"],
+          ["OpenDataSUS", "Bases epidemiológicas", "Conforme base", "Não importado", "Sazonalidade e agravos", "Pendente"],
+        ].map((row) => <div className="table-row" key={row[0]}>{row.map((value, index) => <span key={index} data-label={["Fonte", "Conjunto", "Periodicidade", "Importação", "Uso previsto", "Status"][index]}>{index === 5 ? <em className="partial">{value}</em> : value}</span>)}</div>)}</div></article>
+        <section className="method-grid"><article><Icon name="check" /><div><h3>Observado × estimado</h3><p>Cada indicador deve ser rotulado por sua natureza. Neste protótipo, todos são simulados ou estimados.</p></div></article><article><Icon name="trend" /><div><h3>Validação preditiva pendente</h3><p>A faixa atual é uma sensibilidade heurística fixa, não um intervalo estatístico calibrado.</p></div></article><article><Icon name="clock" /><div><h3>Defasagem das fontes</h3><p>Uma implantação real deverá respeitar os diferentes ciclos de consolidação de cada sistema e registrar a data de extração.</p></div></article></section>
       </>
     );
   }, [page, selectedCity, horizon, destination, transfer, maxDistanceKm, respectCapacity, keepSafetyReserve, city, destinationCity, forecast, scenario, alternatives, nearestMunicipalities]);
@@ -408,7 +412,7 @@ function App() {
       <aside className={`sidebar ${mobileNav ? "open" : ""}`}>
         <div className="brand"><div className="brand-mark"><span>S</span></div><div><strong>SAURU</strong><small>HEALTH INTELLIGENCE</small></div></div>
         <div className="workspace"><small>AMBIENTE</small><div className="workspace-current"><span><i>SC</i><b>Gestão Estadual</b></span></div></div>
-        <nav>{nav.map((item) => <button key={item.id} className={page === item.id ? "active" : ""} onClick={() => { setPage(item.id); setMobileNav(false); }}><Icon name={item.icon} /><span>{item.label}</span>{item.id === "overview" && <i className="nav-alert">7</i>}</button>)}</nav>
+        <nav>{nav.map((item) => <button key={item.id} className={page === item.id ? "active" : ""} onClick={() => { setPage(item.id); setMobileNav(false); }}><Icon name={item.icon} /><span>{item.label}</span>{item.id === "overview" && <i className="nav-alert">{projectedRiskCount}</i>}</button>)}</nav>
         <div className="sidebar-bottom"><div className="support-card"><Icon name="info" /><b>Dados demonstrativos</b><p>Ambiente exclusivo para avaliação do protótipo.</p></div><div className="user-card"><span>GD</span><div><b>Gestor demonstrativo</b><small>Perfil de avaliação</small></div><Icon name="chevron" /></div></div>
       </aside>
       <main>
