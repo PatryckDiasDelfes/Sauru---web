@@ -12,7 +12,7 @@ import type { ForecastHorizonWeeks } from "./domain/models/municipality";
 import { CapacityChart } from "./components/CapacityChart";
 import { ForecastChart } from "./components/ForecastChart";
 import { HealthMap } from "./components/HealthMap";
-import { Icon } from "./components/Icon";
+import { Icon, type IconName } from "./components/Icon";
 import { Select } from "./components/Select";
 import { Sparkline } from "./components/Sparkline";
 import { AppShell } from "./layout/AppShell";
