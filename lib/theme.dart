@@ -16,6 +16,13 @@ class C {
   static const cream = Color(0xFFF7F1E9);
 }
 
+Color riskColor(String risk) => switch (risk) {
+      'Crítico' => C.orange,
+      'Alto' => C.amber,
+      'Atenção' => const Color(0xFFB8962E),
+      _ => C.sage,
+    };
+
 ThemeData buildTheme() => ThemeData(
       useMaterial3: true,
       scaffoldBackgroundColor: C.bg,

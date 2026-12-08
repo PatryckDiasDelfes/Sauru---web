@@ -1,0 +1,9 @@
+{
+  "name": "SAURU Health Intelligence",
+  "short_name": "SAURU",
+  "start_url": ".",
+  "display": "standalone",
+  "background_color": "#F4F2EA",
+  "theme_color": "#203D30",
+  "description": "Inteligência territorial para gestão da saúde pública."
+}

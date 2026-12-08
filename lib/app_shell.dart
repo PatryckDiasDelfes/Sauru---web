@@ -19,6 +19,12 @@ class _AppShellState extends State<AppShell> {
   final state = AppState();
 
   @override
+  void dispose() {
+    state.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
     return AppScope(
       state: state,
@@ -182,7 +188,7 @@ class _Header extends StatelessWidget {
           const Spacer(),
           if (wide)
             OutlinedButton.icon(
-              onPressed: () {},
+              onPressed: null,
               icon: const Icon(Icons.search, size: 18),
               label: const Text('Buscar município   ⌘ K'),
               style: OutlinedButton.styleFrom(foregroundColor: C.muted, side: const BorderSide(color: C.line)),

@@ -118,50 +118,6 @@ class _CapacityPainter extends ViewBoxPainter {
   bool shouldRepaint(_CapacityPainter o) => o.s != s;
 }
 
-class ForecastChart extends StatelessWidget {
-  final String horizon;
-  const ForecastChart({super.key, required this.horizon});
-  @override
-  Widget build(BuildContext context) => Column(children: [
-        SizedBox(height: 320, width: double.infinity, child: CustomPaint(painter: _ForecastPainter(horizon))),
-        const SizedBox(height: 12),
-        Wrap(spacing: 18, runSpacing: 8, children: [
-          _legend(const Color(0xFF203D30), 'Observado'),
-          _legend(C.orange, 'Projeção'),
-          _legend(C.orange.withValues(alpha: .25), 'Intervalo de incerteza', box: true),
-          _legend(const Color(0xFF769082), 'Capacidade'),
-        ]),
-      ]);
-
-  static Widget _legend(Color c, String t, {bool box = false}) => Row(mainAxisSize: MainAxisSize.min, children: [
-        Container(width: box ? 14 : 18, height: box ? 10 : 3, decoration: BoxDecoration(color: c, borderRadius: BorderRadius.circular(2))),
-        const SizedBox(width: 6),
-        Text(t, style: const TextStyle(fontSize: 12, color: C.muted)),
-      ]);
-}
-
-class _ForecastPainter extends ViewBoxPainter {
-  final String horizon;
-  _ForecastPainter(this.horizon) : super(const Size(900, 330));
-  @override
-  void paintBox(Canvas c) {
-    for (final y in [35.0, 95, 155, 215, 275]) { c.drawLine(Offset(0, y), Offset(900, y), stroke(C.line, 1)); }
-    c.drawRect(const Rect.fromLTWH(570, 20, 330, 275), Paint()..color = C.cream);
-    c.drawPath(svgPath('M570 145 C630 102,670 75,720 88 S805 58,900 76 L900 207 C820 184,770 198,720 174 S630 188,570 202Z'), Paint()..color = C.orange.withValues(alpha: .1));
-    c.drawPath(svgPath('M0 245 C70 230,110 248,170 214 S270 184,330 202 S440 140,505 164 S545 137,570 145'), stroke(C.green, 3));
-    dashedPath(c, svgPath('M570 145 C630 130,665 113,720 127 S805 101,900 118'), stroke(C.orange, 3));
-    dashedH(c, 175, 0, 900, stroke(const Color(0xFF769082), 2), 7, 6);
-    c.drawLine(const Offset(570, 20), const Offset(570, 295), stroke(const Color(0xFFC5BFB5), 1));
-    c.drawCircle(const Offset(720, 127), 8, Paint()..color = Colors.white);
-    c.drawCircle(const Offset(720, 127), 6, Paint()..color = C.orange);
-    _text(c, 'PROJEÇÃO • ${horizon.toUpperCase()}', const Offset(590, 34), const TextStyle(color: C.muted, fontSize: 12));
-    _text(c, 'Pico: 342', const Offset(730, 100), const TextStyle(color: Color(0xFF9B4113), fontSize: 12, fontWeight: FontWeight.w700));
-  }
-  void _text(Canvas c, String t, Offset o, TextStyle s) => (TextPainter(text: TextSpan(text: t, style: s), textDirection: TextDirection.ltr)..layout()).paint(c, o);
-  @override
-  bool shouldRepaint(_ForecastPainter o) => o.horizon != horizon;
-}
-
 /// Mapa estilizado de SC com regiões clicáveis.
 class HealthMap extends StatelessWidget {
   final String selected;
@@ -215,7 +171,7 @@ class _MapPainter extends CustomPainter {
     canvas.drawPath(outline, Paint()..color = const Color(0xFFD3D0C8)..style = PaintingStyle.stroke..strokeWidth = 3);
     for (final e in HealthMap._paths.entries) {
       final active = e.key == selected;
-      canvas.drawPath(e.value, Paint()..color = active ? C.green : cityByName(e.key).color.withValues(alpha: .8));
+      canvas.drawPath(e.value, Paint()..color = active ? C.green : riskColor(cityByName(e.key).risk).withValues(alpha: .8));
       canvas.drawPath(e.value, Paint()..color = C.bg..style = PaintingStyle.stroke..strokeWidth = 4..strokeJoin = StrokeJoin.round);
     }
     if (large) {

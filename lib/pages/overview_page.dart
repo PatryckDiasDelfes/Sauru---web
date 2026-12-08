@@ -35,9 +35,8 @@ class OverviewPage extends StatelessWidget {
       SplitRow(
         leftFlex: 3, rightFlex: 2,
         left: Panel(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          PanelHead('Demanda projetada × capacidade', subtitle: '${s.disease} • Rede estadual',
-              trailing: Dropdown(value: s.disease, options: diseases, onChanged: s.setDisease)),
-          CapacityChart(disease: s.disease),
+          const PanelHead('Demanda projetada × capacidade', subtitle: 'Série ilustrativa • rede estadual'),
+          const CapacityChart(disease: 'Síndromes respiratórias'),
           const SizedBox(height: 12),
           Wrap(spacing: 16, crossAxisAlignment: WrapCrossAlignment.center, children: [
             _leg(C.orange, 'Demanda estimada'),

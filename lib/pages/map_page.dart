@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../application/planning/allocation_service.dart';
 import '../data.dart';
 import '../state.dart';
 import '../theme.dart';
@@ -12,27 +13,22 @@ class MapPage extends StatefulWidget {
 }
 
 class _MapPageState extends State<MapPage> {
-  String sortBy = 'Pressão assistencial';
-
   @override
   Widget build(BuildContext context) {
     final s = AppScope.of(context);
     final city = s.city;
-    final neighbors = cities.where((c) => c.name != city.name).toList();
-    final support = neighbors.sublist(neighbors.length - 3);
+    const allocationService = AllocationService();
+    final support = cities.where((c) => c.name != city.name).toList()
+      ..sort((a, b) => allocationService.distanceKm(city, a).compareTo(allocationService.distanceKm(city, b)));
+    final nearby = support.take(3).toList();
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       const PageHeading(eyebrow: 'ANÁLISE TERRITORIAL', title: 'Mapa de saúde', subtitle: 'Identifique pressões, vizinhanças e oportunidades de apoio regional.'),
-      FilterBar(children: [
-        Dropdown(label: 'Condição', value: s.disease, options: diseases, onChanged: s.setDisease),
-        Dropdown(label: 'Período', value: s.period, options: periods, onChanged: s.setPeriod),
-        Dropdown(label: 'Classificar por', value: sortBy, options: const ['Pressão assistencial', 'Ocupação estimada', 'Variação de demanda'], onChanged: (v) => setState(() => sortBy = v)),
-        const GhostButton('Mais filtros', icon: Icons.tune),
-      ]),
+      const Note(warning: true, strong: 'Cobertura demonstrativa.', text: 'O mapa contém seis municípios fictícios de demonstração. Os filtros epidemiológicos e a cobertura estadual dependem da ingestão e validação dos CSVs oficiais.'),
       SplitRow(
         leftFlex: 3, rightFlex: 2,
         left: Panel(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           const Text('Santa Catarina', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 16)),
-          const Text('6 territórios representativos • dados demonstrativos', style: TextStyle(color: C.muted, fontSize: 12)),
+          const Text('6 municípios demonstrativos • não representa cobertura estadual', style: TextStyle(color: C.muted, fontSize: 12)),
           const SizedBox(height: 16),
           HealthMap(large: true, selected: s.selectedCity, onSelect: s.setCity),
           const SizedBox(height: 16),
@@ -67,17 +63,17 @@ class _MapPageState extends State<MapPage> {
           Row(children: [
             _stat('OCUPAÇÃO', '${city.occupancy}%', C.text),
             _stat('TENDÊNCIA', '${city.trend >= 0 ? '+' : ''}${city.trend}%', C.orange),
-            _stat('VIZINHOS APTOS', '3', C.text),
+            _stat('MUNICÍPIOS PRÓXIMOS', '3', C.text),
           ]),
           const SizedBox(height: 18),
-          const Text('Municípios de apoio potencial', style: TextStyle(fontWeight: FontWeight.w700)),
+          const Text('Municípios próximos (apoio a validar)', style: TextStyle(fontWeight: FontWeight.w700)),
           const SizedBox(height: 6),
-          for (final c in support)
+          for (final c in nearby)
             ListTile(
               contentPadding: EdgeInsets.zero, dense: true,
               title: Text(c.name, style: const TextStyle(fontWeight: FontWeight.w600)),
               subtitle: Text(c.region),
-              trailing: Text('${(c.pressure - city.pressure).abs() + 32} km', style: const TextStyle(color: C.muted)),
+              trailing: Text('${allocationService.distanceKm(city, c).toStringAsFixed(0)} km', style: const TextStyle(color: C.muted)),
               onTap: () => s.setCity(c.name),
             ),
           const SizedBox(height: 12),

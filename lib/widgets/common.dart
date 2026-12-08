@@ -15,7 +15,6 @@ class ResponsiveGrid extends StatelessWidget {
       });
 }
 
-/// Duas colunas no desktop, empilhadas no mobile.
 class SplitRow extends StatelessWidget {
   final Widget left, right;
   final int leftFlex, rightFlex;
@@ -24,7 +23,6 @@ class SplitRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) => LayoutBuilder(builder: (context, c) {
         if (c.maxWidth < breakpoint) return Column(children: [left, const SizedBox(height: 16), right]);
-        // Sem IntrinsicHeight: filhos usam LayoutBuilder, que não suporta medidas intrínsecas.
         return Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Expanded(flex: leftFlex, child: left),
           const SizedBox(width: 16),
@@ -89,8 +87,7 @@ class Eyebrow extends StatelessWidget {
   final Color color;
   const Eyebrow(this.text, {super.key, this.color = C.orange});
   @override
-  Widget build(BuildContext context) =>
-      Text(text, style: TextStyle(color: color, fontSize: 11, fontWeight: FontWeight.w700, letterSpacing: 1.3));
+  Widget build(BuildContext context) => Text(text, style: TextStyle(color: color, fontSize: 11, fontWeight: FontWeight.w700, letterSpacing: 1.3));
 }
 
 class Note extends StatelessWidget {
@@ -135,8 +132,8 @@ class Dropdown extends StatelessWidget {
               isDense: true,
               padding: const EdgeInsets.symmetric(vertical: 10),
               borderRadius: BorderRadius.circular(10),
-              items: [for (final o in options) DropdownMenuItem(value: o, child: Text(o, style: const TextStyle(fontSize: 14)))],
-              onChanged: (v) => v != null ? onChanged(v) : null,
+              items: [for (final option in options) DropdownMenuItem(value: option, child: Text(option, style: const TextStyle(fontSize: 14)))],
+              onChanged: (value) { if (value != null) onChanged(value); },
             ),
           ),
         ),
@@ -158,11 +155,11 @@ class RiskPill extends StatelessWidget {
   const RiskPill(this.risk, {super.key});
   @override
   Widget build(BuildContext context) {
-    final c = riskColor(risk);
+    final color = riskColor(risk);
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
-      decoration: BoxDecoration(color: c.withValues(alpha: .14), borderRadius: BorderRadius.circular(20)),
-      child: Text(risk, style: TextStyle(color: c, fontSize: 12, fontWeight: FontWeight.w700)),
+      decoration: BoxDecoration(color: color.withValues(alpha: .14), borderRadius: BorderRadius.circular(20)),
+      child: Text(risk, style: TextStyle(color: color, fontSize: 12, fontWeight: FontWeight.w700)),
     );
   }
 }
@@ -174,12 +171,12 @@ class PrimaryButton extends StatelessWidget {
   const PrimaryButton(this.label, {super.key, this.onPressed, this.full = false});
   @override
   Widget build(BuildContext context) {
-    final b = FilledButton(
-      onPressed: onPressed ?? () {},
+    final button = FilledButton(
+      onPressed: onPressed,
       style: FilledButton.styleFrom(backgroundColor: C.green, padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 16), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10))),
       child: Row(mainAxisSize: MainAxisSize.min, children: [Text(label), const SizedBox(width: 8), const Icon(Icons.arrow_forward, size: 18)]),
     );
-    return full ? SizedBox(width: double.infinity, child: b) : b;
+    return full ? SizedBox(width: double.infinity, child: button) : button;
   }
 }
 
@@ -190,7 +187,7 @@ class GhostButton extends StatelessWidget {
   const GhostButton(this.label, {super.key, this.icon = Icons.download_outlined, this.onPressed});
   @override
   Widget build(BuildContext context) => OutlinedButton.icon(
-        onPressed: onPressed ?? () {},
+        onPressed: onPressed,
         icon: Icon(icon, size: 18),
         label: Text(label),
         style: OutlinedButton.styleFrom(foregroundColor: C.green, side: const BorderSide(color: C.line), backgroundColor: Colors.white, padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14)),
@@ -205,9 +202,8 @@ class LinkButton extends StatelessWidget {
   Widget build(BuildContext context) => TextButton(onPressed: onPressed, style: TextButton.styleFrom(foregroundColor: C.orange), child: Text(label, style: const TextStyle(fontWeight: FontWeight.w700)));
 }
 
-/// Barra horizontal de progresso.
 class Bar extends StatelessWidget {
-  final double value; // 0..1
+  final double value;
   final Color color;
   const Bar(this.value, {super.key, this.color = C.orange});
   @override

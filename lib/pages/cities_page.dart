@@ -24,7 +24,7 @@ class CitiesPage extends StatelessWidget {
               const SizedBox(width: 12),
               RiskPill(city.risk),
             ]),
-            Text('${city.region} • Atualização demonstrativa em 14 mai 2025', style: const TextStyle(color: C.muted)),
+            Text('${city.region} • Indicadores demonstrativos • referência temporal não validada', style: const TextStyle(color: C.muted)),
           ]),
           Dropdown(value: s.selectedCity, options: [for (final c in cities) c.name], onChanged: s.setCity),
         ]),
