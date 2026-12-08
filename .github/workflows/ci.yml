@@ -1,4 +1,4 @@
-name: Flutter CI
+name: SAURU Web CI
 
 on:
   push:
@@ -11,25 +11,13 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: subosito/flutter-action@v2
+      - uses: pnpm/action-setup@v4
         with:
-          channel: stable
-      - run: flutter pub get
-      - run: dart format lib test
-      - run: flutter analyze --no-fatal-infos --no-fatal-warnings
-      - run: flutter test
-      - run: flutter build web --release
-
-  extract-original:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - name: Extract original Figma Make source
-        run: |
-          mkdir -p /tmp/figma-make-source
-          unzip -q "Inteligência Territorial em Saúde.zip" -d /tmp/figma-make-source
-      - uses: actions/upload-artifact@v4
+          version: 10.23.0
+      - uses: actions/setup-node@v4
         with:
-          name: figma-make-source
-          path: /tmp/figma-make-source/
-          retention-days: 1
+          node-version: 24.22.3
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build
+      - run: pnpm exec tsc --noEmit
