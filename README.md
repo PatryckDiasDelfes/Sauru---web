@@ -6,16 +6,16 @@ Stack: React 19, TypeScript, Vite 8, Tailwind CSS 4 e pnpm.
 
 Requer Node.js 24.22.3 e pnpm 10.
 Executar: corepack enable; pnpm install --frozen-lockfile; pnpm dev.
-Validar: pnpm build; pnpm exec tsc --noEmit.
+Validar: pnpm build; pnpm exec tsc --noEmit; pnpm test.
 
-Estrutura planejada:
+Estrutura atual:
 - src/domain: modelos puros do negócio.
 - src/application: regras e casos de uso testáveis.
-- src/data: fixtures, repositórios e adaptadores CSV/API.
+- src/data: fixtures e contrato de repositório; adaptador CSV aguardando os arquivos e seus cabeçalhos.
 - src/components: componentes reutilizáveis.
 - src/pages: módulos do produto.
 - src/layout: shell e navegação.
 
-O protótipo utiliza dados demonstrativos. Não há integração real com DATASUS, previsão de machine learning validada ou disponibilidade hospitalar em tempo real.
+Os serviços de previsão e redistribuição possuem testes unitários. O protótipo utiliza dados demonstrativos. Não há integração real com DATASUS, previsão de machine learning validada ou disponibilidade hospitalar em tempo real.
 
 O port Flutter foi preservado em legacy/flutter; React é a aplicação web canônica.

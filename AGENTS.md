@@ -22,6 +22,6 @@ Regras:
 
 Qualidade:
 - Evitar any e non-null assertions sem justificativa.
-- Regras de cálculo em src/application, com testes.
+- Regras de cálculo em src/application, com testes Vitest.
 - Filtros devem alterar efetivamente os dados.
-- Executar pnpm build e pnpm exec tsc --noEmit.
+- Executar pnpm build, pnpm exec tsc --noEmit e pnpm test.
