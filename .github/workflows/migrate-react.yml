@@ -24,9 +24,7 @@ jobs:
           unzip -q "Inteligência Territorial em Saúde.zip" -d /tmp/sauru-original
 
           for item in lib test pubspec.yaml pubspec.lock analysis_options.yaml web; do
-            if [ -e "$item" ]; then
-              mv "$item" legacy/flutter/
-            fi
+            if [ -e "$item" ]; then mv "$item" legacy/flutter/; fi
           done
           mv "Inteligência Territorial em Saúde.zip" legacy/figma-make-source.zip
 
@@ -39,12 +37,10 @@ jobs:
           cp /tmp/sauru-original/tsconfig.json .
           cp /tmp/sauru-original/vite.config.ts .
           cp /tmp/sauru-original/.mise.toml . 2>/dev/null || true
-
           node -e "const fs=require('node:fs');const p=JSON.parse(fs.readFileSync('package.json','utf8'));p.name='sauru-health-intelligence';fs.writeFileSync('package.json',JSON.stringify(p,null,2)+'\\n')"
           printf '24.22.3\\n' > .nvmrc
 
           cat > .gitignore <<'EOF'
-          # Node / Vite
           node_modules/
           dist/
           .vite/
@@ -52,14 +48,12 @@ jobs:
           .env
           .env.*
           !.env.example
-          # Flutter legacy
           **/.dart_tool/
           **/build/
           **/.flutter-plugins
           **/.flutter-plugins-dependencies
           **/.packages
           **/.pub-cache/
-          # Editors / OS
           .idea/
           .vscode/
           *.iml
@@ -72,151 +66,79 @@ jobs:
 
           Aplicação web da SAURU para inteligência territorial, previsão de demanda e apoio ao planejamento da rede pública de saúde de Santa Catarina.
 
-          ## Stack principal
-          - React 19 + TypeScript
-          - Vite 8
-          - Tailwind CSS 4
-          - pnpm
+          Stack: React 19, TypeScript, Vite 8, Tailwind CSS 4 e pnpm.
 
-          ## Executar
           Requer Node.js 24.22.3 e pnpm 10.
+          Executar: corepack enable; pnpm install --frozen-lockfile; pnpm dev.
+          Validar: pnpm build; pnpm exec tsc --noEmit.
 
-          Comandos: corepack enable; pnpm install --frozen-lockfile; pnpm dev.
-
-          ## Validar e compilar
-          Comandos: pnpm build; pnpm exec tsc --noEmit.
-
-          ## Estrutura
-          - src/domain: modelos e conceitos do domínio.
-          - src/application: regras e casos de uso.
-          - src/data: fixtures, repositórios e futuros adaptadores CSV/API.
+          Estrutura planejada:
+          - src/domain: modelos puros do negócio.
+          - src/application: regras e casos de uso testáveis.
+          - src/data: fixtures, repositórios e adaptadores CSV/API.
           - src/components: componentes reutilizáveis.
-          - src/pages: módulos de produto.
-          - src/layout: shell, navegação e estrutura global.
-          - src/App.tsx: composição da aplicação.
+          - src/pages: módulos do produto.
+          - src/layout: shell e navegação.
 
-          O protótipo atual utiliza dados demonstrativos. Não há integração real com DATASUS, previsão de machine learning validada ou disponibilidade hospitalar em tempo real.
+          O protótipo utiliza dados demonstrativos. Não há integração real com DATASUS, previsão de machine learning validada ou disponibilidade hospitalar em tempo real.
 
-          O port Flutter anterior foi preservado em legacy/flutter para consulta; React é a implementação web canônica.
+          O port Flutter foi preservado em legacy/flutter; React é a aplicação web canônica.
           EOF
 
           cat > AGENTS.md <<'EOF'
-          # SAURU — Instruções para agentes de desenvolvimento
+          # SAURU — instruções para agentes
 
-          ## Produto
-          Plataforma web de inteligência territorial para apoiar gestores da saúde pública em Santa Catarina. Fluxo central: monitorar demanda, antecipar pressão assistencial, analisar municípios e simular alternativas de redistribuição.
+          Stack canônica: React 19, TypeScript strict, Vite 8, Tailwind CSS 4 e pnpm. Flutter está arquivado em legacy/flutter.
 
-          ## Stack canônica
-          React 19, TypeScript strict, Vite 8, Tailwind CSS 4 e pnpm. Não introduzir Flutter na aplicação principal. O port Flutter está arquivado em legacy/flutter.
+          Arquitetura:
+          - src/domain: modelos puros, sem React ou acesso a dados.
+          - src/application: regras e casos de uso testáveis.
+          - src/data: fixtures, repositórios e adaptadores.
+          - src/components: componentes reutilizáveis.
+          - src/pages: módulos de produto.
+          - src/layout: shell e navegação.
+          - src/App.tsx: composição da aplicação, não concentrar regras de negócio.
 
-          ## Arquitetura obrigatória
-          - src/domain: modelos puros e tipos do negócio; sem React, DOM ou acesso a dados.
-          - src/application: serviços/casos de uso puros e testáveis; sem dependência de componentes.
-          - src/data: fixtures e adaptadores/repositórios. A UI não deve importar arrays de fixtures diretamente.
-          - src/components: componentes de interface reutilizáveis.
-          - src/pages: composição de cada módulo.
-          - src/layout: shell, navegação e cabeçalho.
-          - src/App.tsx: composição de rotas/estado de alto nível, sem concentrar regras de negócio.
+          Regras:
+          - Dados atuais são fictícios; identificar como demonstrativos.
+          - Não afirmar cobertura estadual com seis municípios.
+          - Não chamar heurísticas de IA ou previsões validadas.
+          - Não afirmar disponibilidade real de leitos, equipe, transporte ou compatibilidade clínica.
+          - Toda alternativa de redistribuição exige validação humana e regulatória.
+          - Usar código IBGE como identificador municipal quando CSVs forem integrados.
+          - Cada indicador real deve ter fonte, competência, unidade, extração e qualidade.
 
-          ## Regras de dados e segurança
-          - Todos os dados atuais são fictícios e devem permanecer identificados como demonstrativos.
-          - Nunca afirmar cobertura dos 295 municípios com o fixture de seis cidades.
-          - Não chamar projeções heurísticas de IA, modelo calibrado ou previsão validada.
-          - Não afirmar disponibilidade real de leitos, equipamentos, equipes ou transporte.
-          - Não sugerir transferências clínicas como decisão automática; toda alternativa exige validação de regulação e compatibilidade assistencial.
-          - Usar código IBGE como identificador municipal quando os CSVs forem integrados; nomes são apenas rótulos.
-          - Cada indicador real deve carregar fonte, competência, unidade, data de extração e qualidade/completude.
-
-          ## Qualidade
-          - Manter TypeScript strict; evitar any e non-null assertions sem justificativa.
-          - Regras de cálculo devem viver em src/application e ter testes.
-          - Componentes devem ser pequenos, acessíveis e responsivos.
-          - Filtros só podem ser exibidos quando alterarem efetivamente os dados apresentados.
-          - Não adicionar dependências sem necessidade demonstrada.
-          - Executar pnpm build e pnpm exec tsc --noEmit antes de concluir.
+          Qualidade:
+          - Evitar any e non-null assertions sem justificativa.
+          - Regras de cálculo em src/application, com testes.
+          - Filtros devem alterar efetivamente os dados.
+          - Executar pnpm build e pnpm exec tsc --noEmit.
           EOF
 
           cat > docs/ARCHITECTURE.md <<'EOF'
           # Arquitetura SAURU — aplicação web
 
-          ## Decisão
-          React + TypeScript é a implementação canônica porque o produto é web-first e o repositório contém a fonte original do Figma Make em React/Vite. O port Flutter foi preservado em legacy/flutter, mas não deve receber novas funcionalidades da aplicação principal.
+          React + TypeScript é a implementação canônica porque o produto é web-first e o repositório contém a fonte original do Figma Make em React/Vite. O port Flutter está preservado em legacy/flutter.
 
-          ## Camadas
-          1. Domain: entidades, tipos, unidades e invariantes.
-          2. Application: previsão, indicadores e otimização/simulação.
-          3. Data: fixtures, importadores CSV, repositórios e proveniência.
-          4. Presentation: páginas, componentes, navegação e layout.
+          Camadas: Domain (modelos e invariantes), Application (previsões e otimização), Data (fixtures, CSV, repositórios e proveniência), Presentation (páginas, componentes e navegação).
 
-          Dependências seguem de Presentation para Application e Data; Application depende de Domain; Domain não depende de frameworks.
+          Dependências seguem de Presentation para Application/Data; Application depende de Domain; Domain não depende de frameworks.
 
-          ## Limites atuais
-          - Seis municípios no código são fixtures demonstrativas, não cobertura estadual.
-          - Não há importação CSV nem integração DATASUS/OpenDataSUS.
-          - A previsão atual é heurística, não é machine learning, não foi treinada nem validada.
-          - A simulação usa capacidade e demanda fictícias. Não representa leitos livres confirmados, compatibilidade clínica, regulação ou transporte real.
-          - Coordenadas usadas na demonstração são aproximadas.
+          Limites: seis municípios fictícios; sem integração CSV/DATASUS; projeção heurística não é ML; capacidade estimada não equivale a disponibilidade operacional; simulação não substitui regulação ou avaliação clínica.
 
-          ## Próximas decisões
-          - Definir dicionário de dados a partir dos CSVs oficiais fornecidos.
-          - Adotar códigos IBGE como chave municipal, nunca nome como identificador.
-          - Separar capacidade instalada, operacional e disponibilidade em tempo real.
-          - Registrar unidade, período, fonte, data de extração e completude de cada indicador.
-          - Validar modelos com divisão temporal e métricas adequadas antes de publicar previsões.
-          - Implementar otimização com restrições explícitas e dados operacionais verificados.
+          Evolução: normalizar CSVs com código IBGE, competência, unidade e fonte; separar capacidade instalada, operacional e disponibilidade; validar modelos com backtesting temporal; otimizar apenas com restrições operacionais verificadas.
           EOF
 
           cat > docs/MVP_SCOPE.md <<'EOF'
           # Escopo do MVP
 
-          ## Demonstrável agora
-          - Seis módulos navegáveis.
-          - Diagnóstico e comparação de municípios fictícios.
-          - Projeção heurística explicitamente identificada.
-          - Simulação matemática com capacidade fictícia e distância aproximada.
-          - Transparência sobre origem e limitações dos dados.
+          Demonstrável: seis módulos navegáveis, diagnóstico de municípios fictícios, projeção heurística identificada, simulação matemática com capacidade fictícia e distância aproximada.
 
-          ## Depende dos CSVs do proponente
-          - Cadastro completo dos municípios catarinenses.
-          - Séries históricas reais por doença, internação e exame.
-          - Capacidade instalada e operacional.
-          - Dados financeiros.
-          - Indicadores de qualidade e atualização.
+          Depende dos CSVs: cadastro municipal completo, séries históricas por doença/internação/exame, capacidade instalada e operacional, recursos financeiros e indicadores de qualidade.
 
-          ## Não afirmar no protótipo
-          - Previsão clínica validada ou IA treinada.
-          - Leitos disponíveis em tempo real.
-          - Compatibilidade clínica ou transporte confirmado.
-          - Recomendação automática de transferência ou alocação financeira.
+          Não afirmar: previsão clínica validada, IA treinada, leitos em tempo real, compatibilidade clínica, transporte confirmado ou recomendação automática de transferência/alocação financeira.
           EOF
 
-          cat > .github/workflows/ci.yml <<'EOF'
-          name: SAURU Web CI
-
-          on:
-            push:
-              branches: [main, 'refactor/**']
-            pull_request:
-              branches: [main]
-
-          jobs:
-            validate:
-              runs-on: ubuntu-latest
-              steps:
-                - uses: actions/checkout@v4
-                - uses: pnpm/action-setup@v4
-                  with:
-                    version: 10.23.0
-                - uses: actions/setup-node@v4
-                  with:
-                    node-version: 24.22.3
-                    cache: pnpm
-                - run: pnpm install --frozen-lockfile
-                - run: pnpm build
-                - run: pnpm exec tsc --noEmit
-          EOF
-
-          rm -f .github/workflows/inspect-figma-source.yml .github/workflows/migrate-react.yml
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add -A
