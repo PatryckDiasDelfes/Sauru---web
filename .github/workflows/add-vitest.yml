@@ -1,0 +1,40 @@
+name: Add unit testing foundation
+
+on:
+  push:
+    branches: ['refactor/architecture-and-mvp-foundation']
+    paths:
+      - '.github/workflows/add-vitest.yml'
+
+permissions:
+  contents: write
+
+jobs:
+  add-vitest:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref_name }}
+          fetch-depth: 0
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10.23.0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24.22.3
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Add Vitest and test command
+        run: |
+          pnpm add -D vitest
+          node -e "const fs=require('node:fs');const p=JSON.parse(fs.readFileSync('package.json','utf8'));p.scripts={...p.scripts,test:'vitest run'};fs.writeFileSync('package.json',JSON.stringify(p,null,2)+'\\n')"
+      - name: Commit dependency lock
+        env:
+          BRANCH_NAME: ${{ github.ref_name }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add package.json pnpm-lock.yaml
+          git commit -m "test: add Vitest for application service tests"
+          git push origin "HEAD:$BRANCH_NAME"
