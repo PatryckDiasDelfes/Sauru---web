@@ -13,10 +13,11 @@ interface OverviewPageProps {
   averageOccupancy: string;
   highRiskCount: number;
   projectedRiskCount: number;
+  selectedCity: string;
   openCity: (name: string, target?: Page) => void;
   setPage: (page: Page) => void;
 }
-export function OverviewPage({ averagePressure, averageOccupancy, highRiskCount, projectedRiskCount, openCity, setPage }: OverviewPageProps) {
+export function OverviewPage({ averagePressure, averageOccupancy, highRiskCount, projectedRiskCount, selectedCity, openCity, setPage }: OverviewPageProps) {
   return (
       <>
         <section className="page-heading">

@@ -1,4 +1,4 @@
-import { Icon } from "../components/Icon";
+import { Icon, type IconName } from "../components/Icon";
 import { Select } from "../components/Select";
 import { Sparkline } from "../components/Sparkline";
 import { CapacityChart } from "../components/CapacityChart";
@@ -10,8 +10,9 @@ interface CityPageProps {
   city: Municipality;
   selectedCity: string;
   selectCity: (name: string) => void;
+  setPage: (page: "planning") => void;
 }
-export function CityPage({ city, selectedCity, selectCity }: CityPageProps) {
+export function CityPage({ city, selectedCity, selectCity, setPage }: CityPageProps) {
   return (
       <>
         <section className="page-heading city-head"><div><p className="eyebrow">DIAGNÓSTICO MUNICIPAL</p><div className="city-title"><h1>{selectedCity}</h1><span className={`status ${city.risk === "Crítico" ? "critical" : ""}`}>{city.risk}</span></div><p>{city.region} • Fixture demonstrativo • referência temporal não validada</p></div><Select value={selectedCity} onChange={selectCity}>{cities.map(c => <option key={c.name}>{c.name}</option>)}</Select></section>
