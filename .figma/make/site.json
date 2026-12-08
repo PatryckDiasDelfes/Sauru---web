@@ -1,0 +1,10 @@
+{
+  "description": "Ajuda gestores de saúde pública em Santa Catarina a antecipar demandas, identificar municípios sob pressão e simular a redistribuição de recursos.",
+  "robots": {
+    "index": false
+  },
+  "accessibility": {
+    "addBypassLinks": false,
+    "ignoreReducedMotion": false
+  }
+}
