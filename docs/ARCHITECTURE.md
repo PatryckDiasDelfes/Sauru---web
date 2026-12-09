@@ -11,6 +11,7 @@ Dependências seguem de Presentation para Application/Data; Application depende 
 - Prévia de validação no módulo Dados e Indicadores.
 - Backtesting expanding-window em `src/application/forecasting/backtestService.ts`, com MAE, RMSE, WAPE, viés e baseline de média móvel.
 - Catálogo das fontes SINAN/DATASUS, CNES e IBGE em `docs/DATA_SOURCES_AND_INGESTION.md`.
+- Consulta da dimensão territorial de Santa Catarina pela API oficial do IBGE, com validação e deduplicação de códigos municipais.
 
 ## Limites
 - Seis municípios fictícios; sem diagnóstico estadual real.
