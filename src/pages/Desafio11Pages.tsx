@@ -138,6 +138,7 @@ export function Desafio11CitiesPage({ selectedCode, selectCity, openCity }: { se
 export function Desafio11CityPage({ selectedCode, selectCity, setPage, backToList }: { selectedCode: string; selectCity: (code: string) => void; setPage: (page: "planning") => void; backToList: () => void }) {
   const city = getDesafio11Municipality(selectedCode) ?? cities[0];
   const series = getAdmissionsSeries(city.code);
+  const maximum = Math.max(1, ...series.map((point) => point.value ?? 0));
   const equipment = city.equipment;
   return <>
     <SectionHeading eyebrow="DIAGNÓSTICO MUNICIPAL" title={city.name} description={`${city.region} · código IBGE ${city.code} · série SIH/SUS de ${period.firstMonth} a ${period.lastMonth}`} action={<div style={{ display: "flex", gap: 8, alignItems: "center" }}><button className="outline-btn" onClick={backToList}>Voltar à lista</button><select value={city.code} onChange={(event) => selectCity(event.target.value)}>{[...cities].sort((a,b)=>a.name.localeCompare(b.name,"pt-BR")).map((item) => <option key={item.code} value={item.code}>{item.name}</option>)}</select></div>} />
