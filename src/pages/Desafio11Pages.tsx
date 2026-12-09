@@ -366,6 +366,12 @@ export function Desafio11PlanningPage() {
   const bedTypeLabel = bedType === "clinical" ? "Leitos clínicos" : "UTI adulto";
   const candidates = planningDemoHospitals.slice(1).map((demo, index) => buildDemoOccupancy(demo, bedType, candidateOccupancies[index]));
   const origin = buildDemoOccupancy(source, bedType, sourceOccupied);
+  const candidateStatusCounts = candidateOccupancies.reduce((counts, occupied, index) => {
+    const total = planningDemoHospitals[index + 1].hospital.beds[bedType];
+    if (!Number.isInteger(occupied) || occupied < 0 || occupied > total) counts.invalid += 1;
+    else counts[classifyOccupancy(occupied, total)] += 1;
+    return counts;
+  }, { normal: 0, attention: 0, critical: 0, invalid: 0 });
   const calculateDistribution = (quantity: number) => distributePatientsAcrossHospitals({ alert: origin, candidates, incomingBeds: quantity, limit: 3 });
 
   const runSimulation = () => {
@@ -449,6 +455,13 @@ export function Desafio11PlanningPage() {
 
       <div style={{ marginTop: 24 }}>
         <div className="panel-head" style={{ padding: 0, marginBottom: 10 }}><div><h2>Hospitais candidatos</h2><p>Edite a ocupação para recalcular a capacidade residual.</p></div></div>
+        <div style={{ display: "flex", flexWrap: "wrap", gap: 8, marginBottom: 12 }}>
+          <span style={{ padding: "5px 9px", borderRadius: 20, background: "#e8f5ec", color: "#24734a", fontSize: 11, fontWeight: 700 }}>{candidateStatusCounts.normal} Normal</span>
+          <span style={{ padding: "5px 9px", borderRadius: 20, background: "#fff5d9", color: "#946200", fontSize: 11, fontWeight: 700 }}>{candidateStatusCounts.attention} Atenção</span>
+          <span style={{ padding: "5px 9px", borderRadius: 20, background: "#fff0ee", color: "#b42318", fontSize: 11, fontWeight: 700 }}>{candidateStatusCounts.critical} Crítico</span>
+          {candidateStatusCounts.invalid > 0 && <span style={{ padding: "5px 9px", borderRadius: 20, background: "#f2f3f1", color: "#68736c", fontSize: 11, fontWeight: 700 }}>{candidateStatusCounts.invalid} Inválido</span>}
+        </div>
+        {(candidateStatusCounts.attention > 0 || candidateStatusCounts.critical > 0) && <div role="status" style={{ padding: 11, borderRadius: 9, background: "#fff5d9", color: "#805c12", fontSize: 11, marginBottom: 12 }}>Atenção: hospitais em Atenção ou Crítico não podem receber pacientes neste cenário. A capacidade residual deles é considerada zero.</div>}
         <div style={{ display: "grid", gap: 10 }}>
           {planningDemoHospitals.slice(1).map((demo, index) => {
             const total = demo.hospital.beds[bedType], occupied = candidateOccupancies[index];
@@ -482,7 +495,7 @@ export function Desafio11PlanningPage() {
     {distribution && <section className="scenario-results" style={{ marginBottom: 20 }}>
       <article className="panel" style={{ padding: 22 }}>
         <div className="panel-head"><div><h2>Plano de distribuição</h2><p>Alocação pelos hospitais elegíveis mais próximos, respeitando o limite de 85%.</p></div><div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}><button className="outline-btn" onClick={exportCsv}>Exportar CSV</button><button className="outline-btn" onClick={() => window.print()}>Imprimir / PDF</button></div></div>
-        <div className="metric-grid" style={{ marginTop: 14 }}><Metric label="Pacientes solicitados" value={String(incomingBeds)} note="Transferência simulada" /><Metric label="Distribuídos" value={String(incomingBeds - distribution.unallocatedBeds)} note="Entre até 3 destinos" /><Metric label="Sem destino" value={String(distribution.unallocatedBeds)} note="Capacidade insuficiente" /><Metric label="Hospitais receptores" value={String(distribution.allocations.length)} note="Elegíveis por distância" /></div>
+        <div className="metric-grid" style={{ marginTop: 14 }}><Metric label="Pacientes solicitados" value={String(incomingBeds)} note="Transferência simulada" /><Metric label="Distribuídos" value={String(incomingBeds - distribution.unallocatedBeds)} note="Entre até 3 destinos" /><Metric label="Sem destino" value={String(distribution.unallocatedBeds)} note="Capacidade insuficiente" /><Metric label="Hospitais receptores" value={String(distribution.allocations.length)} note="Elegíveis por distância" /><Metric label="Ocupação da origem após" value={((sourceOccupied - (incomingBeds - distribution.unallocatedBeds)) / totalBeds * 100).toFixed(1).replace(".", ",") + "%"} note={(sourceOccupied - (incomingBeds - distribution.unallocatedBeds)) + " de " + totalBeds + " leitos ocupados"} /></div>
         {distribution.allocations.length > 0 ? <div style={{ display: "grid", gap: 12, marginTop: 18 }}>
           {distribution.allocations.map((item) => <div key={item.hospital.cnesCode} style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(160px, 1fr))", gap: 14, alignItems: "center", padding: 15, border: "1px solid #e4eae4", borderRadius: 12 }}>
             <div><b>{item.hospital.name}</b><small style={{ display: "block", color: "#89918a", marginTop: 4 }}>{item.distanceKm.toFixed(1).replace(".", ",")} km · {item.incomingBeds} pacientes recebidos</small></div>
