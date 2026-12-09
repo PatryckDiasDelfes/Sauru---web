@@ -1,0 +1,345 @@
+[
+  {
+    "file": "arboviroses_semanal.csv",
+    "records": 273170,
+    "columns": [
+      "doenca",
+      "cod_ibge6",
+      "cod_ibge7",
+      "semana_inicio",
+      "semana_epi",
+      "casos_notificados",
+      "casos_estimados",
+      "casos_estimados_min",
+      "casos_estimados_max",
+      "incidencia_100k",
+      "rt",
+      "prob_rt_maior_1",
+      "nivel_alerta",
+      "populacao",
+      "temp_min",
+      "temp_med",
+      "temp_max",
+      "umid_min",
+      "umid_med",
+      "umid_max",
+      "clima_receptivo",
+      "transmissao_sustentada"
+    ],
+    "crc32": "b621d9d5"
+  },
+  {
+    "file": "cobertura_planos.csv",
+    "records": 1770,
+    "columns": [
+      "cod_ibge6",
+      "competencia",
+      "beneficiarios_medico_hospitalar",
+      "populacao",
+      "pct_cobertura_planos",
+      "populacao_sus_dependente"
+    ],
+    "crc32": "cc0c69ca"
+  },
+  {
+    "file": "distancias.csv",
+    "records": 86730,
+    "columns": [
+      "origem",
+      "destino",
+      "distancia_km"
+    ],
+    "crc32": "0b5d8a45"
+  },
+  {
+    "file": "equipamentos_mensal.csv",
+    "records": 767126,
+    "columns": [
+      "competencia",
+      "cod_ibge6",
+      "tipequip",
+      "codequip",
+      "qt_existente",
+      "qt_em_uso",
+      "qt_existente_sus"
+    ],
+    "crc32": "827db9df"
+  },
+  {
+    "file": "estabelecimentos.csv",
+    "records": 36643,
+    "columns": [
+      "cnes",
+      "cod_ibge6",
+      "nome_fantasia",
+      "razao_social",
+      "tipo_unidade_cod",
+      "tipo_unidade",
+      "natureza_juridica_cod",
+      "natureza_juridica",
+      "gestao",
+      "atende_sus_ambulatorial",
+      "atendimento_hospitalar",
+      "centro_cirurgico",
+      "centro_obstetrico",
+      "centro_neonatal",
+      "turno_atendimento",
+      "latitude",
+      "longitude",
+      "ativo"
+    ],
+    "crc32": "19b9781c"
+  },
+  {
+    "file": "fluxo_pacientes.csv",
+    "records": 282697,
+    "columns": [
+      "mes_internacao",
+      "cod_mun_residencia",
+      "cod_mun_internacao",
+      "internacoes",
+      "pacientes_dia",
+      "valor_total"
+    ],
+    "crc32": "7a52a9aa"
+  },
+  {
+    "file": "internacoes.csv",
+    "records": 4894663,
+    "columns": [
+      "competencia",
+      "n_aih",
+      "tipo_aih",
+      "cnes",
+      "cod_mun_internacao",
+      "cod_mun_residencia",
+      "dt_internacao",
+      "dt_saida",
+      "cid_principal",
+      "capitulo_cid",
+      "procedimento",
+      "especialidade_leito",
+      "carater",
+      "complexidade",
+      "idade_anos",
+      "sexo",
+      "raca_cor",
+      "dias_permanencia",
+      "dias_uti",
+      "obito",
+      "valor_total",
+      "valor_uti"
+    ],
+    "crc32": "c3cfe1ed"
+  },
+  {
+    "file": "internacoes_mensal.csv",
+    "records": 246100,
+    "columns": [
+      "mes_internacao",
+      "cod_mun_internacao",
+      "capitulo_cid",
+      "carater",
+      "internacoes",
+      "internacoes_com_uti",
+      "pacientes_dia",
+      "uti_dia",
+      "obitos",
+      "valor_total"
+    ],
+    "crc32": "e3328ee7"
+  },
+  {
+    "file": "leitos_mensal.csv",
+    "records": 209807,
+    "columns": [
+      "competencia",
+      "cnes",
+      "cod_ibge6",
+      "tp_leito",
+      "codleito",
+      "qt_existente",
+      "qt_sus",
+      "qt_nao_sus"
+    ],
+    "crc32": "c7268ee5"
+  },
+  {
+    "file": "malha_municipios_sc.geojson",
+    "records": 295,
+    "columns": [],
+    "crc32": "b81ee34a"
+  },
+  {
+    "file": "municipios.csv",
+    "records": 295,
+    "columns": [
+      "cod_ibge6",
+      "cod_ibge7",
+      "municipio",
+      "cod_regiao_saude",
+      "regiao_saude",
+      "cod_macrorregiao_saude",
+      "macrorregiao_saude",
+      "latitude",
+      "longitude",
+      "altitude_m",
+      "area_km2",
+      "capital"
+    ],
+    "crc32": "8d28cb4f"
+  },
+  {
+    "file": "populacao.csv",
+    "records": 2655,
+    "columns": [
+      "cod_ibge6",
+      "cod_ibge7",
+      "ano",
+      "populacao",
+      "fonte"
+    ],
+    "crc32": "958423f3"
+  },
+  {
+    "file": "procedimentos_ambulatoriais_mensal.csv",
+    "records": 205020,
+    "columns": [
+      "competencia",
+      "cod_mun_estabelecimento",
+      "subgrupo_cod",
+      "subgrupo",
+      "quantidade_aprovada",
+      "valor_aprovado"
+    ],
+    "crc32": "c58b3ed9"
+  },
+  {
+    "file": "referencia/cid10.csv",
+    "records": 14253,
+    "columns": [
+      "cid",
+      "descricao",
+      "capitulo"
+    ],
+    "crc32": "be513f94"
+  },
+  {
+    "file": "referencia/cid10_capitulos.csv",
+    "records": 22,
+    "columns": [
+      "capitulo",
+      "descricao",
+      "faixa_cid"
+    ],
+    "crc32": "45625476"
+  },
+  {
+    "file": "referencia/especialidades_leito_sih.csv",
+    "records": 41,
+    "columns": [
+      "especialidade_leito",
+      "descricao"
+    ],
+    "crc32": "f7129739"
+  },
+  {
+    "file": "referencia/grupos_leito.csv",
+    "records": 7,
+    "columns": [
+      "tp_leito",
+      "descricao"
+    ],
+    "crc32": "6c5b7ef7"
+  },
+  {
+    "file": "referencia/procedimentos_sigtap.csv",
+    "records": 5394,
+    "columns": [
+      "procedimento",
+      "descricao",
+      "grupo",
+      "subgrupo_cod",
+      "subgrupo"
+    ],
+    "crc32": "870d0110"
+  },
+  {
+    "file": "referencia/tipos_equipamento.csv",
+    "records": 224,
+    "columns": [
+      "tipequip",
+      "codequip",
+      "descricao"
+    ],
+    "crc32": "d0039364"
+  },
+  {
+    "file": "referencia/tipos_leito.csv",
+    "records": 73,
+    "columns": [
+      "codleito",
+      "descricao"
+    ],
+    "crc32": "a3ebf1b0"
+  },
+  {
+    "file": "repasses_saude.csv",
+    "records": 353174,
+    "columns": [
+      "competencia",
+      "cod_ibge6",
+      "municipio",
+      "tipo_transferencia",
+      "tipo_favorecido",
+      "subfuncao",
+      "programa",
+      "acao_cod",
+      "acao",
+      "favorecido_cnpj",
+      "favorecido",
+      "valor"
+    ],
+    "crc32": "f5ce089b"
+  },
+  {
+    "file": "srag_casos.csv",
+    "records": 191684,
+    "columns": [
+      "dt_sintomas",
+      "semana_inicio",
+      "cod_mun_residencia",
+      "uf_residencia",
+      "cod_mun_internacao",
+      "sexo",
+      "idade_anos",
+      "internado",
+      "dt_internacao",
+      "uti",
+      "dt_entrada_uti",
+      "dt_saida_uti",
+      "suporte_ventilatorio",
+      "classificacao_final",
+      "vsr",
+      "evolucao",
+      "dt_evolucao"
+    ],
+    "crc32": "de83104f"
+  },
+  {
+    "file": "srag_semanal.csv",
+    "records": 36913,
+    "columns": [
+      "semana_inicio",
+      "cod_mun_residencia",
+      "casos",
+      "internados",
+      "uti",
+      "obitos",
+      "covid19",
+      "influenza",
+      "vsr"
+    ],
+    "crc32": "bc452007"
+  }
+]

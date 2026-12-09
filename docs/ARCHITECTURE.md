@@ -12,9 +12,11 @@ Dependências seguem de Presentation para Application/Data; Application depende 
 - Backtesting expanding-window em `src/application/forecasting/backtestService.ts`, com MAE, RMSE, WAPE, viés e baseline de média móvel.
 - Catálogo das fontes SINAN/DATASUS, CNES e IBGE em `docs/DATA_SOURCES_AND_INGESTION.md`.
 - Consulta da dimensão territorial de Santa Catarina pela API oficial do IBGE, com validação e deduplicação de códigos municipais.
+- Adaptador local do Desafio 11 em `src/data/desafio11/`, com 295 municípios, série mensal SIH/SUS, geometria municipal, matriz histórica de distâncias/fluxos e catálogo verificável de 23 fontes.
 
 ## Limites
-- Seis municípios fictícios; sem diagnóstico estadual real.
+- Os módulos executivos ainda usam fixtures em partes da interface; a base local do Desafio 11 já está carregada e exposta em Dados e Indicadores, mas a substituição integral dos cálculos e mapas ainda exige migração específica.
+- Cobertura SIH/SUS parcial: somente municípios com registros aparecem com valores; ausência permanece desconhecida.
 - A prévia CSV não persiste dados nem alimenta os painéis.
 - Os layouts anuais oficiais ainda precisam ser inspecionados para mapear colunas específicas.
 - Projeção heurística não é ML; backtesting não treina modelo.
