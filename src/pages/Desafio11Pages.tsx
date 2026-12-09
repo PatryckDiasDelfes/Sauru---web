@@ -91,12 +91,33 @@ export function Desafio11Map({ selectedCode, onSelect, large = false }: { select
   </svg>;
 }
 
+const geographicScopes = [
+  { value: "BR", label: "Brasil" },
+  { value: "AC", label: "Acre" }, { value: "AL", label: "Alagoas" }, { value: "AP", label: "Amapá" },
+  { value: "AM", label: "Amazonas" }, { value: "BA", label: "Bahia" }, { value: "CE", label: "Ceará" },
+  { value: "DF", label: "Distrito Federal" }, { value: "ES", label: "Espírito Santo" }, { value: "GO", label: "Goiás" },
+  { value: "MA", label: "Maranhão" }, { value: "MT", label: "Mato Grosso" }, { value: "MS", label: "Mato Grosso do Sul" },
+  { value: "MG", label: "Minas Gerais" }, { value: "PA", label: "Pará" }, { value: "PB", label: "Paraíba" },
+  { value: "PR", label: "Paraná" }, { value: "PE", label: "Pernambuco" }, { value: "PI", label: "Piauí" },
+  { value: "RJ", label: "Rio de Janeiro" }, { value: "RN", label: "Rio Grande do Norte" }, { value: "RS", label: "Rio Grande do Sul" },
+  { value: "RO", label: "Rondônia" }, { value: "RR", label: "Roraima" }, { value: "SC", label: "Santa Catarina" },
+  { value: "SP", label: "São Paulo" }, { value: "SE", label: "Sergipe" }, { value: "TO", label: "Tocantins" },
+] as const;
+
 export function Desafio11OverviewPage({ selectedCode, openCity, setPage }: { selectedCode: string; openCity: (code: string, page?: "cities" | "map") => void; setPage: (page: "map" | "forecasts" | "cities" | "planning") => void }) {
+  const [geographicScope, setGeographicScope] = useState("SC");
+  const isSantaCatarina = geographicScope === "SC";
+  const selectedScopeLabel = geographicScopes.find((scope) => scope.value === geographicScope)?.label ?? "Santa Catarina";
   const total = cities.reduce((sum, city) => sum + cityTotalAdmissions(city), 0);
   const latest = cities.reduce((sum, city) => sum + (cityLatestAdmissions(city) ?? 0), 0);
   const topCities = [...cities].filter((city) => cityTotalAdmissions(city) > 0).sort((a, b) => cityTotalAdmissions(b) - cityTotalAdmissions(a)).slice(0, 8);
   return <>
-    <SectionHeading eyebrow="CENTRO DE INTELIGÊNCIA ESTADUAL" title="Visão geral da rede" description="Leitura territorial baseada nos agregados locais do Desafio 11." />
+    <SectionHeading eyebrow="CENTRO DE INTELIGÊNCIA TERRITORIAL" title="Visão geral da rede" description="Selecione o país ou uma unidade federativa para delimitar a análise." action={<label className="select-wrap" style={{ minWidth: 220 }}><span>Abrangência geográfica</span><select value={geographicScope} onChange={(event) => setGeographicScope(event.target.value)}>{geographicScopes.map((scope) => <option key={scope.value} value={scope.value}>{scope.label}</option>)}</select></label>} />
+    {!isSantaCatarina ? <section className="panel" style={{ padding: 28, marginBottom: 20 }}>
+      <div style={{ display: "flex", alignItems: "center", gap: 12, marginBottom: 12 }}><Icon name="info" /><h2 style={{ margin: 0 }}>{selectedScopeLabel}</h2></div>
+      <p style={{ margin: 0, color: "#68736c", lineHeight: 1.6 }}>O filtro geográfico já está disponível, mas os indicadores desta abrangência ainda não podem ser exibidos: a base atualmente integrada contém somente os 295 municípios de Santa Catarina. Os dados de {selectedScopeLabel} serão apresentados aqui após a integração das respectivas extrações oficiais do SIH/SUS, CNES e malha municipal do IBGE.</p>
+    </section> : <>
+    <Note><strong>Base histórica integrada · Santa Catarina.</strong> SIH/SUS e CNES conforme extração local, período de {period.firstMonth} a {period.lastMonth}. Não representa atualização em tempo real nem disponibilidade operacional.</Note>
     <Note><strong>Base histórica integrada.</strong> SIH/SUS e CNES conforme extração local, período de {period.firstMonth} a {period.lastMonth}. Não representa atualização em tempo real nem disponibilidade operacional.</Note>
     <section className="metric-grid">
       <Metric label="Internações no período" value={formatNumber(total)} note={`Agregado municipal · ${period.firstMonth} a ${period.lastMonth}`} />
@@ -109,6 +130,7 @@ export function Desafio11OverviewPage({ selectedCode, openCity, setPage }: { sel
       <article className="panel risk-panel"><div className="panel-head"><div><h2>Maiores volumes registrados</h2><p>Internações acumuladas no período disponível</p></div><button className="text-btn" onClick={() => setPage("cities")}>Todos</button></div><div className="risk-list">{topCities.map((city, index) => <button key={city.code} onClick={() => openCity(city.code)}><span className="rank">{String(index + 1).padStart(2, "0")}</span><span className="risk-name"><b>{city.name}</b><small>{city.region}</small></span><span className="risk-score">{formatNumber(cityTotalAdmissions(city))}</span><Icon name="chevron" /></button>)}</div></article>
     </section>
     <div className="data-disclaimer"><div><Icon name="info" /></div><span><h3>Interpretação responsável</h3><p>Os totais representam registros agregados de internação, não incidência populacional, demanda futura ou pressão assistencial. Valores ausentes não foram convertidos em zero.</p></span></div>
+    </>}
   </>;
 }
 
