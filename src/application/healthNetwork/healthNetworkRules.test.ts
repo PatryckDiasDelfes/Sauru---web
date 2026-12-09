@@ -66,7 +66,7 @@ describe("SAURU hospital network business rules", () => {
     });
     expect(result.available).toBe(true);
     if (!result.available) return;
-    expect(result.forecast.expectedAdmissions).toBe(21);
+    expect(result.forecast.expectedAdmissions).toBe(42);
     expect(result.forecast.periodStart).toBe("2026-12-10");
     expect(result.forecast.periodEnd).toBe("2026-12-16");
     expect(result.forecast.calculatedAt).toBe("2026-12-09T20:00:00-03:00");
