@@ -2,20 +2,40 @@
 
 Aplicação web da SAURU para inteligência territorial, previsão de demanda e apoio ao planejamento da rede pública de saúde de Santa Catarina.
 
-Stack: React 19, TypeScript, Vite 8, Tailwind CSS 4 e pnpm.
+**Stack canônica:** React 19, TypeScript strict, Vite 8, Tailwind CSS 4 e pnpm 10. Requer Node.js 24.22.3.
 
-Requer Node.js 24.22.3 e pnpm 10.
-Executar: corepack enable; pnpm install --frozen-lockfile; pnpm dev.
-Validar: pnpm build; pnpm exec tsc --noEmit; pnpm test.
+## Executar
 
-Estrutura atual:
-- src/domain: modelos puros do negócio.
-- src/application: regras e casos de uso testáveis.
-- src/data: fixtures e contrato de repositório; adaptador CSV aguardando os arquivos e seus cabeçalhos.
-- src/components: componentes reutilizáveis.
-- src/pages: módulos do produto.
-- src/layout: shell e navegação.
+```sh
+corepack enable
+pnpm install --frozen-lockfile
+pnpm dev
+```
 
-Os serviços de previsão e redistribuição possuem testes unitários. O protótipo utiliza dados demonstrativos. Não há integração real com DATASUS, previsão de machine learning validada ou disponibilidade hospitalar em tempo real.
+## Validar
 
-O port Flutter foi preservado em legacy/flutter; React é a aplicação web canônica.
+```sh
+pnpm build
+pnpm exec tsc --noEmit
+pnpm test
+```
+
+## Estrutura
+
+- `src/domain`: modelos e invariantes do negócio.
+- `src/application`: importação CSV, backtesting e regras de planejamento.
+- `src/data`: fixtures demonstrativas e repositórios.
+- `src/components`: componentes reutilizáveis.
+- `src/pages`: módulos de produto.
+- `src/layout`: shell e navegação.
+- `docs`: arquitetura, contrato de dados, fontes oficiais, protocolo de validação e status de entrega.
+
+## Dados e limitações atuais
+
+A interface possui seis módulos navegáveis. O módulo Dados e Indicadores valida e pré-visualiza CSV agregado com código IBGE, indicador, valor e competência. A prévia roda no navegador e **ainda não persiste os registros nem atualiza os outros painéis**.
+
+O dashboard segue com fixtures de seis municípios. Isso não representa diagnóstico dos 295 municípios de Santa Catarina. A projeção exibida segue heurística demonstrativa; o backtesting adicionado é infraestrutura de avaliação, não treinamento de ML. Não há disponibilidade hospitalar em tempo real.
+
+Fontes oficiais e contrato do importador: [docs/DATA_SOURCES_AND_INGESTION.md](docs/DATA_SOURCES_AND_INGESTION.md). Protocolo preditivo: [docs/FORECAST_VALIDATION.md](docs/FORECAST_VALIDATION.md). Estado de cada entrega: [docs/DELIVERY_STATUS.md](docs/DELIVERY_STATUS.md).
+
+O port Flutter está preservado em `legacy/flutter`; React é a aplicação web canônica.
