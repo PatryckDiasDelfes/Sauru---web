@@ -3,15 +3,19 @@ import 'package:flutter/material.dart';
 import 'application/forecasting/forecast_service.dart';
 import 'application/planning/allocation_service.dart';
 import 'data.dart';
+import 'data/local/sauru_database.dart';
 
 /// Estado de apresentação. Regras de negócio vivem nos serviços de application.
 class AppState extends ChangeNotifier {
   AppState({
+    SauruDatabase? database,
     ForecastService forecastService = const ForecastService(),
     AllocationService allocationService = const AllocationService(),
-  })  : _forecastService = forecastService,
+  })  : database = database ?? SauruDatabase(),
+        _forecastService = forecastService,
         _allocationService = allocationService;
 
+  final SauruDatabase database;
   final ForecastService _forecastService;
   final AllocationService _allocationService;
 

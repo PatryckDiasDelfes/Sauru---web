@@ -1,5 +1,8 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'data.dart';
+import 'data/local/sauru_database.dart';
 import 'state.dart';
 import 'theme.dart';
 import 'pages/overview_page.dart';
@@ -10,17 +13,26 @@ import 'pages/planning_page.dart';
 import 'pages/data_page.dart';
 
 class AppShell extends StatefulWidget {
-  const AppShell({super.key});
+  const AppShell({super.key, required this.database});
+
+  final SauruDatabase database;
   @override
   State<AppShell> createState() => _AppShellState();
 }
 
 class _AppShellState extends State<AppShell> {
-  final state = AppState();
+  late final AppState state;
+
+  @override
+  void initState() {
+    super.initState();
+    state = AppState(database: widget.database);
+  }
 
   @override
   void dispose() {
     state.dispose();
+    unawaited(widget.database.close());
     super.dispose();
   }
 
