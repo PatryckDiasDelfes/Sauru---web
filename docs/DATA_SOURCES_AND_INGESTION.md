@@ -22,6 +22,8 @@ Atualizado em 09/12/2026. O MVP prioriza dengue e indicadores municipais de capa
 
 ## Contrato mínimo de importação CSV
 
+A dimensão territorial é consultada em `https://servicodados.ibge.gov.br/api/v1/localidades/estados/42/municipios`, filtrando códigos da UF 42 e deduplicando pelo código IBGE. A lista oficial ainda não alimenta os indicadores ou os mapas do dashboard.
+
 A primeira versão do importador web aceita CSV agregado com cabeçalhos equivalentes a:
 
 - `codigo_ibge`: código IBGE de 7 dígitos (obrigatório).
