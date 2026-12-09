@@ -18,3 +18,4 @@ flutter:
   assets:
     - assets/desafio11.json
     - assets/catalogo_desafio11.json
+    - assets/malha_sc.json

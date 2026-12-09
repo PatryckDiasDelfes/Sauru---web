@@ -122,12 +122,7 @@ class _Sidebar extends StatelessWidget {
                       Icon(item.icon, size: 19, color: s.page == item.id ? Colors.white : Colors.white60),
                       const SizedBox(width: 12),
                       Expanded(child: Text(item.label, style: TextStyle(color: s.page == item.id ? Colors.white : Colors.white70, fontWeight: FontWeight.w500))),
-                      if (item.id == PageId.overview)
-                        Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
-                          decoration: BoxDecoration(color: C.orange, borderRadius: BorderRadius.circular(20)),
-                          child: const Text('7', style: TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w700)),
-                        ),
+
                     ]),
                   ),
                 ),
@@ -140,9 +135,9 @@ class _Sidebar extends StatelessWidget {
             child: const Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Icon(Icons.info_outline, color: C.orange, size: 18),
               SizedBox(height: 6),
-              Text('Dados demonstrativos', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w700)),
+              Text('Base local do SUS', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w700)),
               SizedBox(height: 4),
-              Text('Ambiente exclusivo para avaliação do protótipo.', style: TextStyle(color: Colors.white60, fontSize: 12)),
+              Text('Previsões e planejamento demonstrativos.', style: TextStyle(color: Colors.white60, fontSize: 12)),
             ]),
           ),
           const SizedBox(height: 14),

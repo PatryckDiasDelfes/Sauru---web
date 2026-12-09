@@ -1,6 +1,6 @@
 # SAURU — Inteligência Territorial em Saúde (Flutter)
 
-Port do protótipo React/Figma Make para Flutter. As telas originais são demonstrativas. A tela Dados e indicadores usa a base histórica local do Desafio 11.
+Port do protótipo React/Figma Make para Flutter. Visão geral, mapa, municípios e dados usam a base histórica local do Desafio 11. Previsões e planejamento são demonstrativos.
 
 ```bash
 flutter create . --platforms=web,android,ios,windows,macos,linux   # gera as pastas de plataforma
@@ -52,3 +52,8 @@ Exporte qualquer tabela preservando os campos originais, ou filtre por igualdade
 ```sh
 python3 tool/base_local.py exportar populacao.csv --coluna cod_ibge6 --valor 420930
 ```
+
+A visão geral soma os registros municipais por competência. O mapa usa a
+malha do IBGE e colore cada município pelo total de leitos SUS. Os perfis
+mostram os mesmos indicadores da visão geral, desagregados pelo código IBGE.
+Ausência de registro municipal é exibida como traço, e não como zero.

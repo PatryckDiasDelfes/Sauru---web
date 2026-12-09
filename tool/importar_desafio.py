@@ -16,6 +16,8 @@ with zipfile.ZipFile(sys.argv[1]) as archive:
         with archive.open(f"Nova pasta/dados/{name}.csv") as member:
             yield from csv.DictReader(io.TextIOWrapper(member, encoding="utf-8-sig"))
 
+    geometry = json.loads(archive.read("Nova pasta/dados/malha_municipios_sc.geojson"))
+
     cities = {
         row["cod_ibge6"]: {
             "code": row["cod_ibge6"], "name": row["municipio"],
@@ -48,3 +50,13 @@ ASSET.write_text(json.dumps({
     "firstMonth": PRIMEIRO_MES, "lastMonth": ULTIMO_MES,
     "cities": sorted(cities.values(), key=lambda city: city["name"]),
 }, ensure_ascii=False, separators=(",", ":")) + "\n", encoding="utf-8")
+
+boundaries = {
+    feature["properties"]["codarea"][:6]: feature["geometry"]
+    for feature in geometry["features"]
+}
+if boundaries.keys() != cities.keys():
+    raise ValueError("A malha e o cadastro municipal têm códigos diferentes.")
+ASSET.with_name("malha_sc.json").write_text(
+    json.dumps(boundaries, separators=(",", ":")) + "\n", encoding="utf-8"
+)
