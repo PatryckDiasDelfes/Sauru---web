@@ -62,8 +62,12 @@ class CsvObservationImporter {
     required String checksum,
     required CsvObservationColumns columns,
     String? referencePeriod,
+    String fieldDelimiter = ',',
   }) async {
-    final rows = const CsvToListConverter().convert(csvContent);
+    final rows = CsvToListConverter(
+      fieldDelimiter: fieldDelimiter,
+      shouldParseNumbers: false,
+    ).convert(csvContent);
     if (rows.isEmpty || rows.first.isEmpty) {
       throw const FormatException('O CSV não contém cabeçalho.');
     }
@@ -71,6 +75,7 @@ class CsvObservationImporter {
     final headers = rows.first
         .map((cell) => cell.toString().trim())
         .toList(growable: false);
+    headers[0] = headers[0].replaceFirst('\uFEFF', '');
     if (headers.toSet().length != headers.length) {
       throw const FormatException('O CSV contém cabeçalhos duplicados.');
     }
