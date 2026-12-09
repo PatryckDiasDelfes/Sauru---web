@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import type { ChangeEvent } from "react";
 import { Icon } from "../components/Icon";
+import { getDesafio11Coverage, getDesafio11Period, getDesafio11SourceCatalog } from "../data/desafio11/desafio11Repository";
 import {
   importObservationsCsv,
   type CsvImportResult,
@@ -9,6 +10,10 @@ import {
   fetchSantaCatarinaMunicipalities,
   type IbgeMunicipality,
 } from "../data/ibge/municipalityDirectory";
+
+const desafio11Coverage = getDesafio11Coverage();
+const desafio11Period = getDesafio11Period();
+const desafio11Sources = getDesafio11SourceCatalog();
 
 const sources = [
   {
@@ -99,8 +104,8 @@ export function DataPage() {
       <div className="data-disclaimer">
         <div><Icon name="database" /></div>
         <span>
-          <h3>Integração em implantação — dados oficiais ainda não carregados</h3>
-          <p>O importador abaixo valida e normaliza CSV agregado no navegador. A prévia não grava no banco, não atualiza os painéis e não treina o modelo. Os indicadores atuais do dashboard continuam demonstrativos.</p>
+          <h3>Base local do Desafio 11 carregada</h3>
+          <p>Os agregados municipais, a malha geográfica, as matrizes históricas de distância/fluxo e o catálogo das 23 fontes estão disponíveis nesta aplicação. Os painéis executivos que ainda usam fixtures permanecem identificados como demonstrativos; a base carregada não é tratada como disponibilidade operacional.</p>
         </span>
       </div>
 
@@ -161,6 +166,29 @@ export function DataPage() {
           </div>
         )}
       </section>
+
+
+      <section className="data-metrics" aria-label="Cobertura da base local do Desafio 11">
+        <article><small>MUNICÍPIOS NA BASE</small><b>{desafio11Coverage.municipalities}</b><span>Santa Catarina · códigos IBGE</span></article>
+        <article><small>COM SÉRIE DE INTERNAÇÕES</small><b>{desafio11Coverage.municipalitiesWithAdmissions}</b><span>de {desafio11Coverage.municipalities} municípios</span></article>
+        <article><small>FONTES CATALOGADAS</small><b>{desafio11Coverage.sources}</b><span>{desafio11Coverage.sourceRecords.toLocaleString("pt-BR")} registros inventariados</span></article>
+        <article><small>PERÍODO DOS AGREGADOS</small><b>{desafio11Period.firstMonth} – {desafio11Period.lastMonth}</b><span>referência de planejamento: {desafio11Period.planningMonth}</span></article>
+      </section>
+      <article className="panel data-table-panel">
+        <div className="panel-head"><div><h2>Catálogo local do Desafio 11</h2><p>23 arquivos inventariados com contagem de registros, colunas e CRC32 para rastreabilidade.</p></div></div>
+        <div className="data-table source-table">
+          <div className="table-head"><span>ARQUIVO</span><span>REGISTROS</span><span>COLUNAS</span><span>CRC32</span></div>
+          {desafio11Sources.map((source) => (
+            <div className="table-row" key={source.file}>
+              <span data-label="Arquivo">{source.file}</span>
+              <span data-label="Registros">{source.records.toLocaleString("pt-BR")}</span>
+              <span data-label="Colunas">{source.columns.length || "Feições geográficas"}</span>
+              <span data-label="CRC32"><code>{source.crc32}</code></span>
+            </div>
+          ))}
+        </div>
+      </article>
+      <div className="demo-note small"><Icon name="info" /><span>Leitos e equipamentos representam estrutura cadastrada/instalada; não equivalem a capacidade operacional ou vagas livres. Ausência de registro é preservada como dado desconhecido, nunca convertida em zero. Distâncias são em linha reta e fluxos são históricos.</span></div>
 
       <section className="data-metrics">
         <article><small>ARQUIVOS VALIDADOS NESTA SESSÃO</small><b>{result ? 1 : 0}</b><span>prévia local, sem persistência</span></article>
