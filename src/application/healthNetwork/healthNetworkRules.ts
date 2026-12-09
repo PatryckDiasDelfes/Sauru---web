@@ -272,10 +272,26 @@ export function suggestHospitalDestinations(input: {
   limit?: number;
 }): DestinationSuggestion[] {
   validateHospitalRegistration(input.alert.hospital);
+  assertValidDate(input.alert.observedAt, "Data de observação da ocupação de origem");
+  const sourceTotalBeds = input.alert.hospital.beds[input.alert.bedType];
+  const sourceStatus = classifyOccupancy(input.alert.occupiedBeds, sourceTotalBeds);
+  const sourceForecastCritical = input.alert.projectedOccupiedBeds !== undefined &&
+    input.alert.projectedOccupiedBeds / sourceTotalBeds * 100 > CRITICAL_THRESHOLD;
+  if (input.alert.projectedOccupiedBeds !== undefined) {
+    assertNonNegativeInteger(input.alert.projectedOccupiedBeds, "Leitos projetados na origem");
+    if (!input.alert.projectionCalculatedAt) throw new Error("Projeção da origem exige data de cálculo.");
+    assertValidDate(input.alert.projectionCalculatedAt, "Data de cálculo da projeção de origem");
+  }
+  if (sourceStatus !== "critical" && !sourceForecastCritical) {
+    throw new Error("O hospital de origem precisa estar em status Crítico atual ou previsto.");
+  }
   assertNonNegativeInteger(input.incomingBeds, "Quantidade de pacientes/leitos a receber");
   if (input.incomingBeds === 0) return [];
-  const limit = input.limit ?? 3;
-  if (!Number.isInteger(limit) || limit < 1) throw new Error("Limite de destinos deve ser um inteiro positivo.");
+  const requestedLimit = input.limit ?? 3;
+  if (!Number.isInteger(requestedLimit) || requestedLimit < 1) {
+    throw new Error("Limite de destinos deve ser um inteiro positivo.");
+  }
+  const limit = Math.min(requestedLimit, 3);
 
   return input.candidates
     .filter((candidate) => {
