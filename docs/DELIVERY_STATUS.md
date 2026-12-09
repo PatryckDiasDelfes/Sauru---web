@@ -9,7 +9,7 @@ Atualizado em 09/12/2026. Esta matriz separa o que existe no protótipo, o que f
 | Fontes públicas documentadas | Implementado nesta branch | SINAN/DATASUS, CNES e IBGE |
 | Validação de CSV agregado | Implementado nesta branch | Importador genérico, cabeçalhos documentados, erros por linha e deduplicação |
 | Prévia de importação na interface | Implementado nesta branch | Executa no navegador; ainda não persiste nem alimenta os painéis |
-| Catálogo oficial dos 295 municípios | Parcial | API IBGE documentada; integração da dimensão geográfica ao app ainda pendente |
+| Catálogo oficial dos 295 municípios | Parcial implementado | A tela Dados consulta a API IBGE e carrega a dimensão territorial; filtros/mapas ainda usam apenas seis fixtures |
 | Diagnóstico estadual real | Pendente | Seis municípios existentes são fixtures e não representam cobertura estadual |
 | Série histórica municipal de dengue | Pendente | Requer extração oficial SINAN/DATASUS e inspeção do layout anual |
 | CNES de capacidade instalada | Pendente de ingestão | Fonte oficial localizada; arquivos ainda não foram carregados |
