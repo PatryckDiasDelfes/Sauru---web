@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react";
 import type { ReactNode } from "react";
+import stateBoundaries from "../data/ibge/states.json";
 import { Icon } from "../components/Icon";
 import {
   getAdmissionsSeries,
@@ -54,11 +55,16 @@ function geometryPath(geometry: MunicipalityGeometry, bounds: { minX: number; ma
     }).join(" ") + " Z",
   )).join(" ");
 }
-const allBounds = (() => {
+type GeoBounds = { minX: number; maxX: number; minY: number; maxY: number };
+type StateFeature = {
+  type: "Feature";
+  properties: { cd_geocuf: string; nome: string; sigla: string; "hc-key": string };
+  geometry: MunicipalityGeometry;
+};
+const stateFeatures = (stateBoundaries as { features: StateFeature[] }).features;
+function getGeometryBounds(geometries: MunicipalityGeometry[]): GeoBounds {
   let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
-  for (const city of cities) {
-    const geometry = getMunicipalityGeometry(city.code);
-    if (!geometry) continue;
+  for (const geometry of geometries) {
     const polygons: number[][][][] = geometry.type === "Polygon"
       ? [geometry.coordinates as number[][][]]
       : geometry.coordinates as number[][][][];
@@ -68,7 +74,11 @@ const allBounds = (() => {
     }
   }
   return { minX, maxX, minY, maxY };
-})();
+}
+const allBounds = getGeometryBounds(cities.flatMap((city) => {
+  const geometry = getMunicipalityGeometry(city.code);
+  return geometry ? [geometry] : [];
+}));
 function admissionsColor(value: number | null, maximum: number) {
   if (value === null) return "#e8e7e1";
   const ratio = maximum > 0 ? value / maximum : 0;
@@ -78,7 +88,26 @@ function admissionsColor(value: number | null, maximum: number) {
   return "#9db5a3";
 }
 
-export function Desafio11Map({ selectedCode, onSelect, large = false }: { selectedCode: string; onSelect: (code: string) => void; large?: boolean }) {
+export function Desafio11Map({ selectedCode, onSelect, large = false, geographicScope = "SC" }: { selectedCode: string; onSelect: (code: string) => void; large?: boolean; geographicScope?: string }) {
+  if (geographicScope !== "SC") {
+    const features = geographicScope === "BR"
+      ? stateFeatures
+      : stateFeatures.filter((feature) => feature.properties.sigla === geographicScope);
+    const bounds = getGeometryBounds(features.map((feature) => feature.geometry));
+    const scopeLabel = geographicScope === "BR"
+      ? "Brasil"
+      : geographicScopes.find((scope) => scope.value === geographicScope)?.label ?? geographicScope;
+    return <svg viewBox="0 0 600 680" role="img" aria-label={`Mapa territorial de ${scopeLabel}`} style={{ width: "100%", height: large ? "min(72vh, 720px)" : 300, display: "block" }}>
+      {features.map((feature) => <path
+        key={feature.properties.sigla}
+        d={geometryPath(feature.geometry, bounds)}
+        fill={geographicScope === "BR" ? "#dce5df" : "#203d30"}
+        stroke={geographicScope === "BR" ? "#fff" : "#ff5f00"}
+        strokeWidth={geographicScope === "BR" ? 1.1 : 2}
+        vectorEffect="non-scaling-stroke"
+      />)}
+    </svg>;
+  }
   const maximum = Math.max(1, ...cities.map(cityLatestAdmissions).filter((value): value is number => value !== null));
   return <svg viewBox="0 0 600 680" role="img" aria-label="Mapa oficial dos 295 municípios de Santa Catarina" style={{ width: "100%", height: large ? "min(72vh, 720px)" : 300, display: "block" }}>
     {cities.map((city) => {
@@ -112,25 +141,26 @@ export function Desafio11OverviewPage({ selectedCode, openCity, setPage }: { sel
   const latest = cities.reduce((sum, city) => sum + (cityLatestAdmissions(city) ?? 0), 0);
   const topCities = [...cities].filter((city) => cityTotalAdmissions(city) > 0).sort((a, b) => cityTotalAdmissions(b) - cityTotalAdmissions(a)).slice(0, 8);
   return <>
-    <SectionHeading eyebrow="CENTRO DE INTELIGÊNCIA TERRITORIAL" title="Visão geral da rede" description="Selecione o país ou uma unidade federativa para delimitar a análise." action={<label className="select-wrap" style={{ minWidth: 220 }}><span>Abrangência geográfica</span><select value={geographicScope} onChange={(event) => setGeographicScope(event.target.value)}>{geographicScopes.map((scope) => <option key={scope.value} value={scope.value}>{scope.label}</option>)}</select></label>} />
-    {!isSantaCatarina ? <section className="panel" style={{ padding: 28, marginBottom: 20 }}>
-      <div style={{ display: "flex", alignItems: "center", gap: 12, marginBottom: 12 }}><Icon name="info" /><h2 style={{ margin: 0 }}>{selectedScopeLabel}</h2></div>
-      <p style={{ margin: 0, color: "#68736c", lineHeight: 1.6 }}>O filtro geográfico já está disponível, mas os indicadores desta abrangência ainda não podem ser exibidos: a base atualmente integrada contém somente os 295 municípios de Santa Catarina. Os dados de {selectedScopeLabel} serão apresentados aqui após a integração das respectivas extrações oficiais do SIH/SUS, CNES e malha municipal do IBGE.</p>
-    </section> : <>
-    <Note><strong>Base histórica integrada · Santa Catarina.</strong> SIH/SUS e CNES conforme extração local, período de {period.firstMonth} a {period.lastMonth}. Não representa atualização em tempo real nem disponibilidade operacional.</Note>
-    <section className="metric-grid">
-      <Metric label="Internações no período" value={formatNumber(total)} note={`Agregado municipal · ${period.firstMonth} a ${period.lastMonth}`} />
-      <Metric label="Internações na última competência" value={formatNumber(latest)} note={latestMonth} />
-      <Metric label="Municípios com registros SIH" value={`${coverage.municipalitiesWithAdmissions}/295`} note="Municípios com pelo menos um mês preenchido" />
-      <Metric label="Equipamentos cadastrados" value={formatNumber(cities.reduce((sum, city) => sum + (city.equipment ?? 0), 0))} note={`${coverage.municipalitiesWithEquipment} municípios com valor cadastrado; não é disponibilidade`} />
-    </section>
+    <SectionHeading eyebrow="CENTRO DE INTELIGÊNCIA TERRITORIAL" title="Visão geral da rede" description="Selecione o país ou uma unidade federativa para atualizar a distribuição territorial." action={<label className="select-wrap" style={{ minWidth: 220 }}><span>Abrangência geográfica</span><select value={geographicScope} onChange={(event) => setGeographicScope(event.target.value)}>{geographicScopes.map((scope) => <option key={scope.value} value={scope.value}>{scope.label}</option>)}</select></label>} />
+    <Note>{isSantaCatarina
+      ? <><strong>Base histórica integrada · Santa Catarina.</strong> SIH/SUS e CNES conforme extração local, período de {period.firstMonth} a {period.lastMonth}. Não representa atualização em tempo real nem disponibilidade operacional.</>
+      : <>A geometria territorial de {selectedScopeLabel} é exibida no mapa. Os indicadores assistenciais dessa abrangência ainda não estão integrados; nenhum dado de Santa Catarina é reutilizado para representar outra UF ou o Brasil.</>}</Note>
     <section className="dashboard-grid">
-      <article className="panel map-panel"><div className="panel-head"><div><h2>Distribuição territorial</h2><p>Limites municipais oficiais · cor pela última competência</p></div><button className="text-btn" onClick={() => setPage("map")}>Abrir mapa</button></div><Desafio11Map selectedCode={selectedCode} onSelect={(code) => openCity(code, "map")} /><div className="map-scale"><span>Menor volume</span><i /><i /><i /><i /><span>Maior volume</span></div></article>
-      <article className="panel risk-panel"><div className="panel-head"><div><h2>Maiores volumes registrados</h2><p>Internações acumuladas no período disponível</p></div><button className="text-btn" onClick={() => setPage("cities")}>Todos</button></div><div className="risk-list">{topCities.map((city, index) => <button key={city.code} onClick={() => openCity(city.code)}><span className="rank">{String(index + 1).padStart(2, "0")}</span><span className="risk-name"><b>{city.name}</b><small>{city.region}</small></span><span className="risk-score">{formatNumber(cityTotalAdmissions(city))}</span><Icon name="chevron" /></button>)}</div></article>
+      <article className="panel map-panel">
+        <div className="panel-head"><div><h2>Distribuição territorial</h2><p>{geographicScope === "SC" ? "Limites municipais · cor pela última competência" : geographicScope === "BR" ? "Limites das 27 unidades federativas · visão nacional" : `Limite territorial de ${selectedScopeLabel} · geometria estadual`}</p></div>{isSantaCatarina && <button className="text-btn" onClick={() => setPage("map")}>Abrir mapa</button>}</div>
+        <Desafio11Map geographicScope={geographicScope} selectedCode={selectedCode} onSelect={(code) => openCity(code, "map")} />
+        {isSantaCatarina
+          ? <div className="map-scale"><span>Menor volume</span><i /><i /><i /><i /><span>Maior volume</span></div>
+          : <div className="map-scale"><span>{geographicScope === "BR" ? "Brasil · 27 UFs" : selectedScopeLabel}</span><span>Malha territorial · IBGE</span></div>}
+      </article>
+      {isSantaCatarina
+        ? <article className="panel risk-panel"><div className="panel-head"><div><h2>Maiores volumes registrados</h2><p>Internações acumuladas no período disponível</p></div><button className="text-btn" onClick={() => setPage("cities")}>Todos</button></div><div className="risk-list">{topCities.map((city, index) => <button key={city.code} onClick={() => openCity(city.code)}><span className="rank">{String(index + 1).padStart(2, "0")}</span><span className="risk-name"><b>{city.name}</b><small>{city.region}</small></span><span className="risk-score">{formatNumber(cityTotalAdmissions(city))}</span><Icon name="chevron" /></button>)}</div></article>
+        : <article className="panel risk-panel"><div className="panel-head"><div><h2>Indicadores da abrangência</h2><p>{selectedScopeLabel}</p></div></div><div style={{ padding: 20, color: "#68736c", lineHeight: 1.6 }}><Icon name="info" /><p>A malha geográfica já acompanha a seleção. Para colorir municípios por internações e exibir ranking, leitos e equipamentos, ainda é necessário integrar os dados SIH/SUS e CNES desta abrangência.</p></div></article>}
     </section>
-    <div className="data-disclaimer"><div><Icon name="info" /></div><span><h3>Interpretação responsável</h3><p>Os totais representam registros agregados de internação, não incidência populacional, demanda futura ou pressão assistencial. Valores ausentes não foram convertidos em zero.</p></span></div>
-    </>}
-  </>;
+    {isSantaCatarina
+      ? <div className="data-disclaimer"><div><Icon name="info" /></div><span><h3>Interpretação responsável</h3><p>Os totais representam registros agregados de internação, não incidência populacional, demanda futura ou pressão assistencial. Valores ausentes não foram convertidos em zero.</p></span></div>
+      : <div className="data-disclaimer"><div><Icon name="info" /></div><span><h3>Geometria não é indicador assistencial</h3><p>O mapa representa limites territoriais. A ausência de dados epidemiológicos ou cadastrais nesta abrangência não deve ser interpretada como zero atendimento ou ausência de estrutura.</p></span></div>}
+  </>
 }
 
 export function Desafio11MapPage({ selectedCode, selectCity, openCity }: { selectedCode: string; selectCity: (code: string) => void; openCity: (code: string) => void }) {
