@@ -298,7 +298,8 @@ export function Desafio11PlanningPage() {
   const source = planningDemoHospitals[0];
   const totalBeds = source.hospital.beds[bedType];
   const effectiveSourceOccupied = appliedSourceOccupied ?? sourceOccupied;
-  const effectiveSourceStatus = classifyOccupancy(effectiveSourceOccupied, totalBeds);
+  const sourceOccupancyValid = Number.isInteger(effectiveSourceOccupied) && effectiveSourceOccupied >= 0 && effectiveSourceOccupied <= totalBeds && totalBeds > 0;
+  const effectiveSourceStatus = sourceOccupancyValid ? classifyOccupancy(effectiveSourceOccupied, totalBeds) : null;
   const observedAt = "2026-12-09T12:00:00-03:00";
   const bedTypeLabel = bedType === "clinical" ? "Leitos clínicos" : "UTI adulto";
 
@@ -375,7 +376,7 @@ export function Desafio11PlanningPage() {
           {planningDemoHospitals.slice(1).map((demo, index) => {
             const total = demo.hospital.beds[bedType];
             const occupied = candidateOccupancies[index];
-            const status = occupied >= 0 && occupied <= total ? classifyOccupancy(occupied, total) : null;
+            const status = Number.isInteger(occupied) && occupied >= 0 && occupied <= total && total > 0 ? classifyOccupancy(occupied, total) : null;
             return <div className="table-row" key={demo.hospital.cnesCode}>
               <span data-label="Hospital"><b>{demo.hospital.name}</b><small>CNES demonstrativo · {demo.hospital.cnesCode}</small></span>
               <span data-label="Leitos ocupados"><input aria-label={"Leitos ocupados em " + demo.hospital.name} type="number" min="0" max={total} value={occupied} onChange={(event) => { setCandidateOccupancies((current) => current.map((value, itemIndex) => itemIndex === index ? Number(event.target.value) : value)); setSuggestions(null); setAppliedDestination(null); }} style={{ width: 76, padding: 7 }} /></span>
@@ -398,7 +399,7 @@ export function Desafio11PlanningPage() {
         <div style={{ padding: 20 }}>
           <h3>{source.hospital.name}</h3>
           <p style={{ color: "#68736c" }}>{bedTypeLabel} · Região de Saúde {source.hospital.healthRegionName}</p>
-          <div className="metric-value">{occupancyPercent(effectiveSourceOccupied, totalBeds).toFixed(1).replace(".", ",")}%</div>
+          <div className="metric-value">{sourceOccupancyValid ? occupancyPercent(effectiveSourceOccupied, totalBeds).toFixed(1).replace(".", ",") + "%" : "—"}</div>
           <p>{effectiveSourceOccupied} de {totalBeds} leitos ocupados</p>
           <p style={{ color: "#68736c", fontSize: 12 }}>Ocupação observada demonstrativa · 09/12/2026</p>
           {appliedDestination && <p role="status" style={{ color: "#315845", fontWeight: 600 }}>Cenário atualizado: {incomingBeds} pacientes simulados como transferidos.</p>}
