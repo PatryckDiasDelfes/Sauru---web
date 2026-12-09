@@ -8,8 +8,6 @@ import {
   getDesafio11Municipalities,
   getDesafio11Municipality,
   getDesafio11Period,
-  getDistanceKm,
-  getHistoricalPatientFlows,
   getMunicipalityGeometry,
   type Desafio11City,
   type MunicipalityGeometry,
@@ -220,24 +218,40 @@ export function Desafio11ForecastPage({ selectedCode, selectCity }: { selectedCo
   const valid = series.filter(point => point.value !== null);
   const maximum = Math.max(1, ...valid.map(point => point.value ?? 0));
   return <>
-    <SectionHeading eyebrow="ANÁLISE TEMPORAL" title="Série histórica" description="Evolução observada das internações na base local. Não é uma previsão futura." action={<select value={city.code} onChange={(event) => selectCity(event.target.value)}>{[...cities].sort((a,b)=>a.name.localeCompare(b.name,"pt-BR")).map((item)=><option key={item.code} value={item.code}>{item.name}</option>)}</select>} />
-    <Note><strong>Previsão futura desativada para esta base.</strong> A extração contém até 12 competências e lacunas municipais. Antes de publicar projeções, será necessário validar completude, sazonalidade, variáveis explicativas e desempenho fora da amostra.</Note>
+    <SectionHeading eyebrow="INTELIGÊNCIA PREDITIVA" title="Previsão de 7 dias" description="A previsão municipal seguirá a média dos mesmos sete dias nos anos anteriores, ajustada pela tendência recente." action={<select value={city.code} onChange={(event) => selectCity(event.target.value)}>{[...cities].sort((a,b)=>a.name.localeCompare(b.name,"pt-BR")).map((item)=><option key={item.code} value={item.code}>{item.name}</option>)}</select>} />
+    <Note><strong>Previsão de sete dias ainda indisponível.</strong> A base atual contém competências mensais, não a série diária de pelo menos dois anos exigida pela RN-05. O motor não gera estimativas substitutas nem reaproveita os dados mensais como se fossem diários.</Note>
     <section className="metric-grid"><Metric label="Município" value={city.name} note={city.code} /><Metric label="Competências com registro" value={`${valid.length}/12`} note="Jul/2025 a jun/2026" /><Metric label="Total no período" value={formatNumber(cityTotalAdmissions(city))} note="Internações observadas" /><Metric label="Última competência" value={cityLatestAdmissions(city) === null ? "Sem registro" : formatNumber(cityLatestAdmissions(city)!)} note={latestMonth} /></section>
     <article className="panel forecast-panel"><div className="panel-head"><div><h2>Internações mensais · {city.name}</h2><p>SIH/SUS · série observada</p></div></div><svg viewBox="0 0 720 280" style={{ width: "100%", padding: 20 }}><line x1="35" y1="220" x2="690" y2="220" stroke="#ddd" />{series.map((point,index)=>{const x=40+index*58;const y=point.value===null?220:220-(point.value/maximum)*175;return <g key={point.month}><rect x={x-12} y={y} width="24" height={point.value===null?0:220-y} rx="3" fill={point.value===null?"#ddd":"#315845"} /><text x={x} y="242" textAnchor="middle" fontSize="10" fill="#777">{point.month.slice(5)}</text>{point.value!==null&&<text x={x} y={y-7} textAnchor="middle" fontSize="9" fill="#555">{point.value}</text>}</g>})}</svg><div className="chart-footer"><span>{period.firstMonth} — {period.lastMonth}</span><span>{valid.length} competências preenchidas</span></div></article>
   </>;
 }
 
-export function Desafio11PlanningPage({ selectedCode, selectCity }: { selectedCode: string; selectCity: (code: string) => void }) {
-  const [destinationCode, setDestinationCode] = useState(cities.find(city=>city.code!==selectedCode)?.code ?? cities[0].code);
-  const origin = getDesafio11Municipality(selectedCode) ?? cities[0];
-  const destination = getDesafio11Municipality(destinationCode) ?? cities[1];
-  const distance = getDistanceKm(origin.code, destination.code);
-  const flows = getHistoricalPatientFlows(origin.code);
-  const historicalFlow = flows[destination.code];
-  const nearest = cities.filter(city=>city.code!==origin.code).map(city=>({city,distance:getDistanceKm(origin.code,city.code)})).filter(item=>item.distance!==null).sort((a,b)=>(a.distance??Infinity)-(b.distance??Infinity)).slice(0,8);
+export function Desafio11PlanningPage() {
   return <>
-    <SectionHeading eyebrow="PLANEJAMENTO TERRITORIAL" title="Fluxos e distâncias" description="Consulta às matrizes históricas de deslocamento e distância entre municípios." />
-    <Note>Esta tela apresenta relações históricas e distâncias em linha reta. Não calcula transferência recomendada, capacidade disponível ou compatibilidade clínica e não autoriza deslocamentos.</Note>
-    <section className="planning-layout"><aside className="panel simulator"><div className="panel-head"><div><h2>Municípios de referência</h2><p>Selecione origem e destino</p></div></div><label className="select-wrap"><span>Município de origem</span><select value={origin.code} onChange={event=>selectCity(event.target.value)}>{[...cities].sort((a,b)=>a.name.localeCompare(b.name,"pt-BR")).map(city=><option key={city.code} value={city.code}>{city.name}</option>)}</select></label><label className="select-wrap"><span>Município de destino</span><select value={destination.code} onChange={event=>setDestinationCode(event.target.value)}>{[...cities].filter(city=>city.code!==origin.code).sort((a,b)=>a.name.localeCompare(b.name,"pt-BR")).map(city=><option key={city.code} value={city.code}>{city.name}</option>)}</select></label><p className="simulation-footnote">Mês de referência das matrizes: {period.planningMonth}.</p></aside><div className="scenario-results"><article className="recommendation"><div className="route-visual"><div><i>O</i><span><small>ORIGEM</small><b>{origin.name}</b><em>{origin.code}</em></span></div><span className="route-line"><b>{distance===null?"—":`${distance.toFixed(1)} km`}</b><Icon name="arrow" /></span><div><i>D</i><span><small>DESTINO</small><b>{destination.name}</b><em>{destination.code}</em></span></div></div><div className="rec-impact"><span><small>FLUXO HISTÓRICO</small><b>{historicalFlow===undefined?"Sem registro":formatNumber(historicalFlow)}<em> pessoas</em></b></span><span><small>REFERÊNCIA</small><b>{period.planningMonth}</b></span></div><div className="rationale"><h3>Como interpretar</h3><p>O fluxo representa registros históricos de origem-residência para município de internação no conjunto de dados local.</p><p>A distância é uma aproximação em linha reta, não tempo de viagem nem rota rodoviária.</p><p>Ausência de fluxo cadastrado não significa inexistência de deslocamentos.</p></div></article><div className="comparison-title"><h2>Municípios mais próximos</h2><span>Distância em linha reta a partir de {origin.name}</span></div><div className="scenario-cards">{nearest.map(({city,distance},index)=><button key={city.code} onClick={()=>setDestinationCode(city.code)}><span className="scenario-rank">{String(index+1).padStart(2,"0")}</span><span><b>{city.name}</b><small>{city.region}</small></span><span><small>DISTÂNCIA</small><b>{distance?.toFixed(1)} km</b></span><span><small>FLUXO</small><b>{flows[city.code]===undefined?"—":formatNumber(flows[city.code])}</b></span><Icon name="chevron" /></button>)}</div></div></section>
+    <SectionHeading eyebrow="PLANEJAMENTO DA REDE" title="Alertas e destinos hospitalares" description="Identificação de hospitais críticos e alternativas na mesma região de saúde, respeitando o tipo de leito e o limite de ocupação." />
+    <Note><strong>Recomendações hospitalares ainda não disponíveis.</strong> O repositório não possui ocupação atual por hospital, cadastro CNES individualizado por tipo de leito nem vínculo validado de cada hospital à região de saúde. Sem essas informações, o SAURU não deve simular destinos nem apresentar capacidade fictícia como disponibilidade real.</Note>
+    <section className="metric-grid">
+      <Metric label="Tipos de leito no MVP" value="2" note="Clínico e UTI adulto" />
+      <Metric label="Status normal" value="< 75%" note="Ocupação atual" />
+      <Metric label="Status atenção" value="75–85%" note="Inclui os limites" />
+      <Metric label="Status crítico" value="> 85%" note="Gera alerta hospitalar" />
+    </section>
+    <section className="dashboard-grid">
+      <article className="panel risk-panel">
+        <div className="panel-head"><div><h2>Critérios de alerta</h2><p>RN-03, RN-04 e RN-06</p></div></div>
+        <div style={{ padding: 20, lineHeight: 1.7, color: "#68736c" }}>
+          <p>O cálculo será feito separadamente para leitos clínicos e UTI adulto, usando a capacidade cadastrada no CNES e a ocupação observada.</p>
+          <p>Hospitais com ocupação atual ou projetada acima de 85% serão priorizados no painel. Cada alerta deverá exibir a data da observação e, quando houver, a data de cálculo da projeção.</p>
+        </div>
+      </article>
+      <article className="panel risk-panel">
+        <div className="panel-head"><div><h2>Critérios de destino</h2><p>RN-07 e RN-08</p></div></div>
+        <div style={{ padding: 20, lineHeight: 1.7, color: "#68736c" }}>
+          <p>Serão considerados até três hospitais da mesma região de saúde, com o mesmo tipo de leito e status atual Normal, ordenados pela distância em linha reta.</p>
+          <p>O destino será descartado se, após receber os pacientes, sua ocupação atingir ou ultrapassar 85%.</p>
+          <p>As sugestões serão apoio à decisão e dependerão de validação clínica, regulatória e operacional.</p>
+        </div>
+      </article>
+    </section>
+    <div className="data-disclaimer"><div><Icon name="info" /></div><span><h3>Dados necessários para ativar esta tela</h3><p>Cadastro hospitalar CNES, código IBGE do município, região de saúde, coordenadas, leitos por tipo e ocupação atual com data de referência. Para alertas previstos, também será necessária a série diária municipal de pelo menos dois anos e uma metodologia homologada para distribuir a previsão entre hospitais.</p></span></div>
   </>;
 }
