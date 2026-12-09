@@ -395,7 +395,7 @@ export function Desafio11PlanningPage() {
 
     <section className="dashboard-grid">
       <article className="panel risk-panel">
-        <div className="panel-head"><div><h2>Hospital de origem</h2><p>Alerta e capacidade atual</p></div><span className="eyebrow">{occupancyStatusLabel(effectiveSourceStatus)}</span></div>
+        <div className="panel-head"><div><h2>Hospital de origem</h2><p>Alerta e capacidade atual</p></div><span className="eyebrow">{effectiveSourceStatus ? occupancyStatusLabel(effectiveSourceStatus) : "Valor inválido"}</span></div>
         <div style={{ padding: 20 }}>
           <h3>{source.hospital.name}</h3>
           <p style={{ color: "#68736c" }}>{bedTypeLabel} · Região de Saúde {source.hospital.healthRegionName}</p>
