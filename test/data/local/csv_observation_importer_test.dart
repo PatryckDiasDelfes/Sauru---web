@@ -20,7 +20,7 @@ void main() {
   );
 
   setUp(() {
-    database = SauruDatabase.forTesting(NativeDatabase.memory());
+    database = SauruDatabase.forTesting(DatabaseConnection(NativeDatabase.memory()));
     importer = CsvObservationImporter(database);
   });
 
