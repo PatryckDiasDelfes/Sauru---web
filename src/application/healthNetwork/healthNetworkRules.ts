@@ -93,8 +93,9 @@ function assertValidDate(value: string, field: string): void {
 }
 
 function assertIsoDate(value: string, field: string): void {
+  const parsed = new Date(value + "T00:00:00.000Z");
   if (!/^\d{4}-\d{2}-\d{2}$/.test(value) ||
-      Number.isNaN(new Date(value + "T00:00:00.000Z").getTime())) {
+      Number.isNaN(parsed.getTime()) || parsed.toISOString().slice(0, 10) !== value) {
     throw new Error(field + " deve usar o formato AAAA-MM-DD.");
   }
 }
@@ -163,6 +164,9 @@ export function forecastMunicipalityNext7Days(input: {
   const years = new Set<number>();
   const yearlyTotals = input.comparableYears.map((period) => {
     if (years.has(period.year)) throw new Error("Ano histórico duplicado.");
+    if (period.year >= Number(input.periodStart.slice(0, 4))) {
+      throw new Error("Os períodos comparáveis devem pertencer a anos anteriores à previsão.");
+    }
     years.add(period.year);
     if (period.dailyAdmissions.length !== 7) {
       throw new Error("Cada período histórico deve conter exatamente sete dias.");
