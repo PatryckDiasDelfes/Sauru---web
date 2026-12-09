@@ -236,6 +236,17 @@ export function Desafio11ForecastPage({ selectedCode, selectCity }: { selectedCo
 
 
 
+
+type PlanningHistoryEntry = {
+  id: string;
+  createdAt: string;
+  bedType: BedType;
+  sourceOccupied: number;
+  incomingBeds: number;
+  allocations: { hospitalName: string; incomingBeds: number; distanceKm: number; occupancyPercentAfter: number }[];
+  unallocatedBeds: number;
+};
+
 function occupancyTone(status: "normal" | "attention" | "critical" | null) {
   if (status === "normal") return { color: "#24734a", background: "#e8f5ec", border: "#b9dfc6", label: "Normal" };
   if (status === "attention") return { color: "#946200", background: "#fff5d9", border: "#f0d98d", label: "Atenção" };
