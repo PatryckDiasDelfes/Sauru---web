@@ -2,7 +2,7 @@ name: SAURU Web CI
 
 on:
   push:
-    branches: [main, 'refactor/**', 'feat/**', 'fix/**']
+    branches: [main, Dev, 'refactor/**', 'feat/**', 'fix/**']
   pull_request:
     branches: [main, Dev]
 
