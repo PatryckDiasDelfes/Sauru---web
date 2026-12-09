@@ -118,7 +118,7 @@ describe("SAURU hospital network business rules", () => {
       makeOccupancy(makeHospital("1000006", 0.01, 100, "R2"), 40),
       makeOccupancy(makeHospital("1000007", 0.02), 40, "adult_icu"),
     ];
-    const suggestions = suggestHospitalDestinations({ alert: origin, candidates, incomingBeds: 10 });
+    const suggestions = suggestHospitalDestinations({ alert: origin, candidates, incomingBeds: 10, limit: 5 });
     expect(suggestions).toHaveLength(3);
     expect(suggestions[0].hospital.cnesCode).toBe("1000002");
     expect(suggestions.every((item) => item.occupancyPercentAfter < 85)).toBe(true);
@@ -134,6 +134,15 @@ describe("SAURU hospital network business rules", () => {
       incomingBeds: 10,
     });
     expect(accepted).toHaveLength(0);
+  });
+
+  it("only generates destinations for a critical source hospital", () => {
+    const notCritical = makeOccupancy(makeHospital("4000001", 0), 80);
+    expect(() => suggestHospitalDestinations({
+      alert: notCritical,
+      candidates: [makeOccupancy(makeHospital("4000002", 0.1), 20)],
+      incomingBeds: 5,
+    })).toThrow(/status Crítico/);
   });
 
   it("uses symmetric straight-line distance", () => {
