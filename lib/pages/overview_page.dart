@@ -25,6 +25,7 @@ class OverviewPage extends StatelessWidget {
         ]),
       ),
       const Note(strong: 'Ambiente demonstrativo.', text: 'Todos os valores e projeções desta interface são fictícios e não representam dados reais do SUS.'),
+      LinkButton('Consultar base local do SUS →', () => s.go(PageId.data)),
       const ResponsiveGrid(minItemWidth: 250, children: [
         _Metric('Pressão assistencial', Icons.monitor_heart_outlined, '68', '/100', '↑ 6,2%', 'vs. período anterior', C.orange, true),
         _Metric('Municípios em risco', Icons.warning_amber_rounded, '14', ' de 295', '3 novos', 'nas últimas 48h', C.orange, true),
