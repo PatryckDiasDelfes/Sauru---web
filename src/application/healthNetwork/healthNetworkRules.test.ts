@@ -136,6 +136,15 @@ describe("SAURU hospital network business rules", () => {
     expect(accepted).toHaveLength(0);
   });
 
+  it("rejects transfers larger than the occupied beds at the source", () => {
+    const origin = makeOccupancy(makeHospital("5000001", 0), 90);
+    expect(() => suggestHospitalDestinations({
+      alert: origin,
+      candidates: [makeOccupancy(makeHospital("5000002", 0.1), 20)],
+      incomingBeds: 91,
+    })).toThrow(/não pode superar/);
+  });
+
   it("only generates destinations for a critical source hospital", () => {
     const notCritical = makeOccupancy(makeHospital("4000001", 0), 80);
     expect(() => suggestHospitalDestinations({
