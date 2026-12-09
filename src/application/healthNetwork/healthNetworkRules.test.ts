@@ -3,6 +3,7 @@ import {
   buildHospitalAlerts,
   classifyOccupancy,
   distanceKm,
+  distributePatientsAcrossHospitals,
   forecastMunicipalityNext7Days,
   occupancyPercent,
   suggestHospitalDestinations,
@@ -143,6 +144,33 @@ describe("SAURU hospital network business rules", () => {
       candidates: [makeOccupancy(makeHospital("5000002", 0.1), 20)],
       incomingBeds: 91,
     })).toThrow(/não pode superar/);
+  });
+
+  it("distributes patients across up to three nearest eligible hospitals without reaching 85%", () => {
+    const origin = makeOccupancy(makeHospital("6000001", 0), 90);
+    const candidates = [
+      makeOccupancy(makeHospital("6000002", 0.1), 70),
+      makeOccupancy(makeHospital("6000003", 0.2), 60),
+      makeOccupancy(makeHospital("6000004", 0.3), 50),
+      makeOccupancy(makeHospital("6000005", 0.4), 20),
+    ];
+    const result = distributePatientsAcrossHospitals({ alert: origin, candidates, incomingBeds: 30 });
+    expect(result.allocations).toHaveLength(3);
+    expect(result.allocations.map((item) => item.incomingBeds)).toEqual([14, 24, 0].filter((n) => n > 0));
+    expect(result.unallocatedBeds).toBe(0);
+    expect(result.allocations.every((item) => item.occupancyPercentAfter < 85)).toBe(true);
+  });
+
+  it("reports unallocated patients when three eligible hospitals do not have enough residual capacity", () => {
+    const origin = makeOccupancy(makeHospital("6100001", 0), 90);
+    const candidates = [
+      makeOccupancy(makeHospital("6100002", 0.1), 70),
+      makeOccupancy(makeHospital("6100003", 0.2), 70),
+      makeOccupancy(makeHospital("6100004", 0.3), 70),
+    ];
+    const result = distributePatientsAcrossHospitals({ alert: origin, candidates, incomingBeds: 30 });
+    expect(result.allocations.reduce((sum, item) => sum + item.incomingBeds, 0)).toBe(42);
+    expect(result.unallocatedBeds).toBe(0);
   });
 
   it("only generates destinations for a critical source hospital", () => {
