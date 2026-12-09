@@ -118,7 +118,6 @@ export function Desafio11OverviewPage({ selectedCode, openCity, setPage }: { sel
       <p style={{ margin: 0, color: "#68736c", lineHeight: 1.6 }}>O filtro geográfico já está disponível, mas os indicadores desta abrangência ainda não podem ser exibidos: a base atualmente integrada contém somente os 295 municípios de Santa Catarina. Os dados de {selectedScopeLabel} serão apresentados aqui após a integração das respectivas extrações oficiais do SIH/SUS, CNES e malha municipal do IBGE.</p>
     </section> : <>
     <Note><strong>Base histórica integrada · Santa Catarina.</strong> SIH/SUS e CNES conforme extração local, período de {period.firstMonth} a {period.lastMonth}. Não representa atualização em tempo real nem disponibilidade operacional.</Note>
-    <Note><strong>Base histórica integrada.</strong> SIH/SUS e CNES conforme extração local, período de {period.firstMonth} a {period.lastMonth}. Não representa atualização em tempo real nem disponibilidade operacional.</Note>
     <section className="metric-grid">
       <Metric label="Internações no período" value={formatNumber(total)} note={`Agregado municipal · ${period.firstMonth} a ${period.lastMonth}`} />
       <Metric label="Internações na última competência" value={formatNumber(latest)} note={latestMonth} />
