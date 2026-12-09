@@ -286,6 +286,9 @@ export function suggestHospitalDestinations(input: {
     throw new Error("O hospital de origem precisa estar em status Crítico atual ou previsto.");
   }
   assertNonNegativeInteger(input.incomingBeds, "Quantidade de pacientes/leitos a receber");
+  if (input.incomingBeds > input.alert.occupiedBeds) {
+    throw new Error("A quantidade transferida não pode superar os leitos ocupados na origem.");
+  }
   if (input.incomingBeds === 0) return [];
   const requestedLimit = input.limit ?? 3;
   if (!Number.isInteger(requestedLimit) || requestedLimit < 1) {
