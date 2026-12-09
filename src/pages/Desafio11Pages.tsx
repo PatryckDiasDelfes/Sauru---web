@@ -88,24 +88,30 @@ function admissionsColor(value: number | null, maximum: number) {
   return "#9db5a3";
 }
 
-export function Desafio11Map({ selectedCode, onSelect, large = false, geographicScope = "SC" }: { selectedCode: string; onSelect: (code: string) => void; large?: boolean; geographicScope?: string }) {
+export function Desafio11Map({ selectedCode, onSelect, large = false, geographicScope = "SC", onSelectScope }: { selectedCode: string; onSelect: (code: string) => void; large?: boolean; geographicScope?: string; onSelectScope?: (scope: string) => void }) {
   if (geographicScope !== "SC") {
-    const features = geographicScope === "BR"
-      ? stateFeatures
-      : stateFeatures.filter((feature) => feature.properties.sigla === geographicScope);
+    if (geographicScope !== "BR") return null;
+    const features = stateFeatures;
     const bounds = getGeometryBounds(features.map((feature) => feature.geometry));
-    const scopeLabel = geographicScope === "BR"
-      ? "Brasil"
-      : geographicScopes.find((scope) => scope.value === geographicScope)?.label ?? geographicScope;
-    return <svg viewBox="0 0 600 680" role="img" aria-label={`Mapa territorial de ${scopeLabel}`} style={{ width: "100%", height: large ? "min(72vh, 720px)" : 300, display: "block" }}>
-      {features.map((feature) => <path
-        key={feature.properties.sigla}
-        d={geometryPath(feature.geometry, bounds)}
-        fill={geographicScope === "BR" ? "#dce5df" : "#203d30"}
-        stroke={geographicScope === "BR" ? "#fff" : "#ff5f00"}
-        strokeWidth={geographicScope === "BR" ? 1.1 : 2}
-        vectorEffect="non-scaling-stroke"
-      />)}
+    return <svg viewBox="0 0 600 680" role="img" aria-label="Mapa territorial do Brasil" style={{ width: "100%", height: large ? "min(72vh, 720px)" : 300, display: "block" }}>
+      {features.map((feature) => {
+        const hasData = feature.properties.sigla === "SC";
+        const selected = feature.properties.sigla === selectedCode;
+        return <path
+          key={feature.properties.sigla}
+          d={geometryPath(feature.geometry, bounds)}
+          fill={selected ? "#203d30" : hasData ? "#9db5a3" : "#e8e7e1"}
+          stroke={selected ? "#ff5f00" : "#fff"}
+          strokeWidth={selected ? 2 : 1.1}
+          vectorEffect="non-scaling-stroke"
+          style={{ cursor: "pointer" }}
+          onClick={() => onSelectScope?.(feature.properties.sigla)}
+          tabIndex={0}
+          role="button"
+          aria-label={`${feature.properties.nome}: ${hasData ? "dados integrados" : "sem dados assistenciais integrados"}`}
+          onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") onSelectScope?.(feature.properties.sigla); }}
+        />;
+      })}
     </svg>;
   }
   const maximum = Math.max(1, ...cities.map(cityLatestAdmissions).filter((value): value is number => value !== null));
@@ -136,22 +142,31 @@ const geographicScopes = [
 export function Desafio11OverviewPage({ selectedCode, openCity, setPage }: { selectedCode: string; openCity: (code: string, page?: "cities" | "map") => void; setPage: (page: "map" | "forecasts" | "cities" | "planning") => void }) {
   const [geographicScope, setGeographicScope] = useState("SC");
   const isSantaCatarina = geographicScope === "SC";
+  const isBrazil = geographicScope === "BR";
   const selectedScopeLabel = geographicScopes.find((scope) => scope.value === geographicScope)?.label ?? "Santa Catarina";
   const total = cities.reduce((sum, city) => sum + cityTotalAdmissions(city), 0);
   const latest = cities.reduce((sum, city) => sum + (cityLatestAdmissions(city) ?? 0), 0);
   const topCities = [...cities].filter((city) => cityTotalAdmissions(city) > 0).sort((a, b) => cityTotalAdmissions(b) - cityTotalAdmissions(a)).slice(0, 8);
   return <>
-    <SectionHeading eyebrow="CENTRO DE INTELIGÊNCIA TERRITORIAL" title="Visão geral da rede" description="Selecione o país ou uma unidade federativa para atualizar a distribuição territorial." action={<label className="select-wrap" style={{ minWidth: 220 }}><span>Abrangência geográfica</span><select value={geographicScope} onChange={(event) => setGeographicScope(event.target.value)}>{geographicScopes.map((scope) => <option key={scope.value} value={scope.value}>{scope.label}</option>)}</select></label>} />
+    <SectionHeading eyebrow="CENTRO DE INTELIGÊNCIA TERRITORIAL" title="Visão geral da rede" description="Selecione o país ou uma unidade federativa para atualizar a distribuição territorial." action={<label className="select-wrap" style={{ minWidth: 220 }}><span>Abrangência geográfica</span><select value={geographicScope} onChange={(event) => setGeographicScope(event.target.value)}>{geographicScopes.filter((scope) => scope.value === "BR" || scope.value === "SC").map((scope) => <option key={scope.value} value={scope.value}>{scope.label}</option>)}</select></label>} />
     <Note>{isSantaCatarina
       ? <><strong>Base histórica integrada · Santa Catarina.</strong> SIH/SUS e CNES conforme extração local, período de {period.firstMonth} a {period.lastMonth}. Não representa atualização em tempo real nem disponibilidade operacional.</>
-      : <>A geometria territorial de {selectedScopeLabel} é exibida no mapa. Os indicadores assistenciais dessa abrangência ainda não estão integrados; nenhum dado de Santa Catarina é reutilizado para representar outra UF ou o Brasil.</>}</Note>
+      : isBrazil
+        ? <>Visão nacional da malha territorial. Selecione uma unidade federativa no mapa para consultar sua cobertura de dados.</>
+        : <><strong>Sem dados integrados para {selectedScopeLabel}.</strong> Essa UF não possui dados SIH/SUS e CNES nesta base; selecione Brasil ou Santa Catarina. Nenhum indicador será estimado ou substituído por dados de outra UF.</>}</Note>
     <section className="dashboard-grid">
       <article className="panel map-panel">
         <div className="panel-head"><div><h2>Distribuição territorial</h2><p>{geographicScope === "SC" ? "Limites municipais · cor pela última competência" : geographicScope === "BR" ? "Limites das 27 unidades federativas · visão nacional" : `Limite territorial de ${selectedScopeLabel} · geometria estadual`}</p></div>{isSantaCatarina && <button className="text-btn" onClick={() => setPage("map")}>Abrir mapa</button>}</div>
-        <Desafio11Map geographicScope={geographicScope} selectedCode={selectedCode} onSelect={(code) => openCity(code, "map")} />
+        {isBrazil
+          ? <Desafio11Map geographicScope={geographicScope} selectedCode={selectedCode} onSelect={(code) => openCity(code, "map")} onSelectScope={setGeographicScope} />
+          : isSantaCatarina
+            ? <Desafio11Map geographicScope={geographicScope} selectedCode={selectedCode} onSelect={(code) => openCity(code, "map")} />
+            : <div role="status" style={{ minHeight: 300, display: "grid", placeItems: "center", padding: 24, textAlign: "center", color: "#68736c" }}><div><Icon name="info" /><h3>Sem dados para {selectedScopeLabel}</h3><p>Esta unidade federativa não possui dados assistenciais integrados nesta base.</p></div></div>}
         {isSantaCatarina
           ? <div className="map-scale"><span>Menor volume</span><i /><i /><i /><i /><span>Maior volume</span></div>
-          : <div className="map-scale"><span>{geographicScope === "BR" ? "Brasil · 27 UFs" : selectedScopeLabel}</span><span>Malha territorial · IBGE</span></div>}
+          : isBrazil
+            ? <div className="map-scale"><span>Verde · dados integrados</span><span>Clique em uma UF para consultar</span></div>
+            : <div className="map-scale"><span>{selectedScopeLabel}</span><span>Sem dados assistenciais integrados</span></div>}
       </article>
       {isSantaCatarina
         ? <article className="panel risk-panel"><div className="panel-head"><div><h2>Maiores volumes registrados</h2><p>Internações acumuladas no período disponível</p></div><button className="text-btn" onClick={() => setPage("cities")}>Todos</button></div><div className="risk-list">{topCities.map((city, index) => <button key={city.code} onClick={() => openCity(city.code)}><span className="rank">{String(index + 1).padStart(2, "0")}</span><span className="risk-name"><b>{city.name}</b><small>{city.region}</small></span><span className="risk-score">{formatNumber(cityTotalAdmissions(city))}</span><Icon name="chevron" /></button>)}</div></article>
