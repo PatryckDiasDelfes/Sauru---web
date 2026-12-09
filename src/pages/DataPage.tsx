@@ -1,4 +1,5 @@
 import { useState } from "react";
+import type { ChangeEvent } from "react";
 import { Icon } from "../components/Icon";
 import {
   importObservationsCsv,
@@ -41,8 +42,9 @@ export function DataPage() {
   const [result, setResult] = useState<CsvImportResult | null>(null);
   const [reading, setReading] = useState(false);
 
-  async function handleFileChange(event: React.ChangeEvent<HTMLInputElement>) {
-    const file = event.currentTarget.files?.[0];
+  async function handleFileChange(event: ChangeEvent<HTMLInputElement>) {
+    const input = event.currentTarget;
+    const file = input.files?.[0];
     if (!file) return;
 
     setReading(true);
@@ -60,7 +62,7 @@ export function DataPage() {
       });
     } finally {
       setReading(false);
-      event.currentTarget.value = "";
+      input.value = "";
     }
   }
 
