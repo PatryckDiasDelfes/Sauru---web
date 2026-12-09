@@ -75,7 +75,9 @@ function parseBrazilianNumber(value: string): number {
   const normalized = value.trim().replace(/\s/g, "");
   const brazilian = normalized.includes(",")
     ? normalized.replace(/\./g, "").replace(",", ".")
-    : normalized;
+    : /^-?\d{1,3}(\.\d{3})+$/.test(normalized)
+      ? normalized.replace(/\./g, "")
+      : normalized;
   return Number(brazilian);
 }
 
