@@ -8,6 +8,8 @@ flutter pub get
 flutter run -d chrome
 ```
 
+Requer Flutter 3.47 ou posterior e Dart 3.13 ou posterior para o pacote Material UI.
+
 ## Estrutura do código
 
 - `lib/app/` gerencia navegação, estado compartilhado e a estrutura do aplicativo.

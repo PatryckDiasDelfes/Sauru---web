@@ -40,7 +40,8 @@ List<PlanningDestination> estimateDestinations({
     final limit = math.min(admissions, free * admissions ~/ patientDays);
     if (limit > 0) {
       targets.add(
-          PlanningDestination(city.name, distance, limit, flows[city.code]));
+        PlanningDestination(city.name, distance, limit, flows[city.code]),
+      );
     }
   }
 

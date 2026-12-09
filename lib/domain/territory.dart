@@ -1,12 +1,12 @@
 class Municipality {
   Municipality(Map<String, dynamic> row)
-      : code = row['code'] as String,
-        name = row['name'] as String,
-        region = row['region'] as String,
-        admissions = Map<String, int>.from(row['admissions'] as Map),
-        patientDays = row['patientDays'] as int?,
-        beds = row['beds'] as int?,
-        equipment = row['equipment'] as int?;
+    : code = row['code'] as String,
+      name = row['name'] as String,
+      region = row['region'] as String,
+      admissions = Map<String, int>.from(row['admissions'] as Map),
+      patientDays = row['patientDays'] as int?,
+      beds = row['beds'] as int?,
+      equipment = row['equipment'] as int?;
 
   final String code, name, region;
   final Map<String, int> admissions;
@@ -15,11 +15,11 @@ class Municipality {
 
 class TerritoryData {
   TerritoryData(Map<String, dynamic> data)
-      : firstMonth = data['firstMonth'] as String,
-        month = data['lastMonth'] as String,
-        cities = (data['cities'] as List)
-            .map((row) => Municipality(row as Map<String, dynamic>))
-            .toList();
+    : firstMonth = data['firstMonth'] as String,
+      month = data['lastMonth'] as String,
+      cities = (data['cities'] as List)
+          .map((row) => Municipality(row as Map<String, dynamic>))
+          .toList();
 
   final String firstMonth, month;
   final List<Municipality> cities;

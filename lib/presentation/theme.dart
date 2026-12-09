@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 class C {
   static const bg = Color(0xFFF4F2EA);
@@ -17,29 +17,37 @@ class C {
 }
 
 ThemeData buildTheme() => ThemeData(
-      useMaterial3: true,
-      scaffoldBackgroundColor: C.bg,
-      colorScheme: ColorScheme.fromSeed(
-          seedColor: C.green,
-          primary: C.green,
-          secondary: C.orange,
-          surface: C.surface),
-      textTheme: const TextTheme(
-        headlineMedium: TextStyle(
-            fontSize: 28,
-            fontWeight: FontWeight.w700,
-            color: C.text,
-            letterSpacing: -.5),
-        titleMedium:
-            TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: C.text),
-        bodyMedium: TextStyle(fontSize: 14, color: C.text),
-        bodySmall: TextStyle(fontSize: 12, color: C.muted),
-      ),
-      sliderTheme: const SliderThemeData(
-          activeTrackColor: C.orange,
-          thumbColor: C.orange,
-          inactiveTrackColor: C.line),
-      checkboxTheme: CheckboxThemeData(
-          fillColor: WidgetStateProperty.resolveWith(
-              (s) => s.contains(WidgetState.selected) ? C.green : null)),
-    );
+  useMaterial3: true,
+  scaffoldBackgroundColor: C.bg,
+  colorScheme: ColorScheme.fromSeed(
+    seedColor: C.green,
+    primary: C.green,
+    secondary: C.orange,
+    surface: C.surface,
+  ),
+  textTheme: const TextTheme(
+    headlineMedium: TextStyle(
+      fontSize: 28,
+      fontWeight: FontWeight.w700,
+      color: C.text,
+      letterSpacing: -.5,
+    ),
+    titleMedium: TextStyle(
+      fontSize: 16,
+      fontWeight: FontWeight.w700,
+      color: C.text,
+    ),
+    bodyMedium: TextStyle(fontSize: 14, color: C.text),
+    bodySmall: TextStyle(fontSize: 12, color: C.muted),
+  ),
+  sliderTheme: const SliderThemeData(
+    activeTrackColor: C.orange,
+    thumbColor: C.orange,
+    inactiveTrackColor: C.line,
+  ),
+  checkboxTheme: CheckboxThemeData(
+    fillColor: WidgetStateProperty.resolveWith(
+      (s) => s.contains(WidgetState.selected) ? C.green : null,
+    ),
+  ),
+);

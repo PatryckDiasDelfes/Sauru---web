@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 enum PageId { overview, map, forecasts, cities, planning, data }
 

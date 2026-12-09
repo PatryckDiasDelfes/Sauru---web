@@ -5,10 +5,15 @@ import 'territory.dart';
   List<String> months,
   String referenceMonth,
 ) {
-  final latest =
-      months.reversed.take(3).map((m) => city.admissions[m]).toList();
-  final prior =
-      months.reversed.skip(1).take(3).map((m) => city.admissions[m]).toList();
+  final latest = months.reversed
+      .take(3)
+      .map((m) => city.admissions[m])
+      .toList();
+  final prior = months.reversed
+      .skip(1)
+      .take(3)
+      .map((m) => city.admissions[m])
+      .toList();
   final forecast = _mean(latest);
   final historicalEstimate = _mean(prior);
   final observed = city.admissions[referenceMonth];
