@@ -310,7 +310,11 @@ export function distributePatientsAcrossHospitals(input: {
     throw new Error("Limite de destinos deve ser um inteiro positivo.");
   }
   const limit = Math.min(requestedLimit, 3);
+  const seenCandidateCnes = new Set<string>();
   const eligible = input.candidates.flatMap((candidate) => {
+    // A facility must contribute capacity only once, even if duplicated in the input.
+    if (seenCandidateCnes.has(candidate.hospital.cnesCode)) return [];
+    seenCandidateCnes.add(candidate.hospital.cnesCode);
     validateHospitalRegistration(candidate.hospital);
     assertValidDate(candidate.observedAt, "Data de observação da ocupação do destino");
     if (candidate.bedType !== input.alert.bedType ||
