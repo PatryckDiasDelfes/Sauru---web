@@ -155,7 +155,7 @@ describe("SAURU hospital network business rules", () => {
       makeOccupancy(makeHospital("6000005", 0.4), 20),
     ];
     const result = distributePatientsAcrossHospitals({ alert: origin, candidates, incomingBeds: 30 });
-    expect(result.allocations).toHaveLength(3);
+    expect(result.allocations).toHaveLength(2);
     expect(result.allocations.map((item) => item.incomingBeds)).toEqual([14, 16]);
     expect(result.unallocatedBeds).toBe(0);
     expect(result.allocations.every((item) => item.occupancyPercentAfter < 85)).toBe(true);
