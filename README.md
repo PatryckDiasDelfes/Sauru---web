@@ -1,21 +1,33 @@
-# SAURU Health Intelligence
+# SAURU — Flutter
 
-Aplicação web da SAURU para inteligência territorial, previsão de demanda e apoio ao planejamento da rede pública de saúde de Santa Catarina.
+Implementação Flutter do SAURU — Inteligência Territorial em Saúde.
 
-Stack: React 19, TypeScript, Vite 8, Tailwind CSS 4 e pnpm.
+> A aplicação React está preservada na branch `reference/react-prototype` e funciona como referência visual e funcional. Esta branch contém a implementação Flutter independente.
 
-Requer Node.js 24.22.3 e pnpm 10.
-Executar: corepack enable; pnpm install --frozen-lockfile; pnpm dev.
-Validar: pnpm build; pnpm exec tsc --noEmit; pnpm test.
+## Stack
+- Flutter / Dart
+- Material 3
+- Flutter Web como primeiro alvo de execução
+- Testes com `flutter test`
 
-Estrutura atual:
-- src/domain: modelos puros do negócio.
-- src/application: regras e casos de uso testáveis.
-- src/data: fixtures e contrato de repositório; adaptador CSV aguardando os arquivos e seus cabeçalhos.
-- src/components: componentes reutilizáveis.
-- src/pages: módulos do produto.
-- src/layout: shell e navegação.
+## Executar
+```bash
+flutter pub get
+flutter run -d chrome
+```
 
-Os serviços de previsão e redistribuição possuem testes unitários. O protótipo utiliza dados demonstrativos. Não há integração real com DATASUS, previsão de machine learning validada ou disponibilidade hospitalar em tempo real.
+## Validar
+```bash
+flutter analyze
+flutter test
+flutter build web --release
+```
 
-O port Flutter foi preservado em legacy/flutter; React é a aplicação web canônica.
+## Estado atual
+Esta branch parte do protótipo Flutter já existente e o promove para a raiz do repositório. Os dados exibidos são demonstrativos; não há ingestão de CSVs reais, integração ativa com DATASUS/OpenDataSUS ou modelo preditivo validado. Não interprete os cenários como recomendação clínica ou decisão operacional.
+
+## Referências
+- Protótipo React: [reference/react-prototype](https://github.com/PatryckDiasDelfes/Sauru---web/tree/reference/react-prototype)
+- Escopo: [docs/MVP_SCOPE.md](docs/MVP_SCOPE.md)
+- Contrato de dados: [docs/DATA_CONTRACT.md](docs/DATA_CONTRACT.md)
+- Arquitetura Flutter: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)

@@ -1,18 +1,18 @@
-node_modules/
-dist/
-.vite/
-*.local
-.env
-.env.*
-!.env.example
-**/.dart_tool/
-**/build/
-**/.flutter-plugins
-**/.flutter-plugins-dependencies
-**/.packages
-**/.pub-cache/
+# Dart / Flutter
+.dart_tool/
+.packages
+.pub-cache/
+.pub/
+build/
+.flutter-plugins
+.flutter-plugins-dependencies
+.metadata
+.flutter-plugins
+coverage/
+*.iml
 .idea/
 .vscode/
-*.iml
+.flutter/
+# OS
 .DS_Store
 Thumbs.db

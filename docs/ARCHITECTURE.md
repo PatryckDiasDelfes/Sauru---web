@@ -1,11 +1,26 @@
-# Arquitetura SAURU — aplicação web
+# Arquitetura — SAURU Flutter
 
-React + TypeScript é a implementação canônica porque o produto é web-first e o repositório contém a fonte original do Figma Make em React/Vite. O port Flutter está preservado em legacy/flutter.
+## Direção
+Aplicação Flutter independente, tendo o protótipo React da branch `reference/react-prototype` como referência de produto e experiência. O código React não é dependência desta aplicação.
 
-Camadas: Domain (modelos e invariantes), Application (previsões e otimização), Data (fixtures, CSV, repositórios e proveniência), Presentation (páginas, componentes e navegação).
+## Camadas
+- **Domain** (`lib/domain`): modelos e conceitos centrais, sem dependência de Flutter.
+- **Application** (`lib/application`): serviços e regras de previsão exploratória e planejamento de alocação.
+- **Data** (`lib/data`): dados demonstrativos e contratos de repositório; futuras fontes CSV/API devem entrar por esta camada.
+- **Presentation** (`lib/pages`, `lib/widgets`, `lib/presentation`): páginas, componentes visuais, tema e navegação.
+- **Composition** (`lib/main.dart`, `lib/app_shell.dart`, `lib/state.dart`): inicialização, composição e estado da aplicação.
 
-Dependências seguem de Presentation para Application/Data; Application depende de Domain; Domain não depende de frameworks.
+## Regras de dependência
+A apresentação pode chamar a camada de aplicação. A aplicação depende do domínio e de contratos, não de widgets. A camada de dados implementa os contratos consumidos pela aplicação. Evitar lógica de negócio dentro de widgets e páginas.
 
-Limites: seis municípios fictícios; sem integração CSV/DATASUS; projeção heurística não é ML; capacidade estimada não equivale a disponibilidade operacional; simulação não substitui regulação ou avaliação clínica.
+## Referência React
+Consultar a branch `reference/react-prototype` para conferir:
+- estrutura e conteúdo das telas;
+- navegação e hierarquia de informação;
+- indicadores e visualizações;
+- linguagem visual e comportamento dos filtros.
 
-Evolução: normalizar CSVs com código IBGE, competência, unidade e fonte; separar capacidade instalada, operacional e disponibilidade; validar modelos com backtesting temporal; otimizar apenas com restrições operacionais verificadas.
+A referência não deve ser tratada como fonte de dados nem como especificação técnica incontestável. Em caso de conflito, prevalecem o escopo e o contrato de dados documentados neste repositório.
+
+## Dados e limitações
+Os dados atuais são fixtures demonstrativas. A previsão é heurística e não equivale a modelo de machine learning validado. A simulação de alocação não modela compatibilidade clínica, transporte, regulação, contratos ou disponibilidade confirmada. Valores desconhecidos devem continuar desconhecidos.

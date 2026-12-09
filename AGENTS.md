@@ -1,27 +1,33 @@
-# SAURU — instruções para agentes
+# Orientações para agentes — SAURU Flutter
 
-Stack canônica: React 19, TypeScript strict, Vite 8, Tailwind CSS 4 e pnpm. Flutter está arquivado em legacy/flutter.
+## Regra principal
+Esta branch é a implementação Flutter. O React da branch `reference/react-prototype` é apenas referência de interface, conteúdo, hierarquia visual e fluxos. Não copie a aplicação React para esta branch nem introduza Node, Vite ou dependências web como runtime principal.
 
-Arquitetura:
-- src/domain: modelos puros, sem React ou acesso a dados.
-- src/application: regras e casos de uso testáveis.
-- src/data: fixtures, repositórios e adaptadores.
-- src/components: componentes reutilizáveis.
-- src/pages: módulos de produto.
-- src/layout: shell e navegação.
-- src/App.tsx: composição da aplicação, não concentrar regras de negócio.
+## Antes de alterar
+1. Leia `README.md`, `docs/ARCHITECTURE.md`, `docs/MVP_SCOPE.md` e `docs/DATA_CONTRACT.md`.
+2. Compare a tela Flutter com a referência React quando trabalhar em interface.
+3. Preserve a separação entre domínio, aplicação, dados e apresentação.
+4. Não invente dados reais, disponibilidade assistencial ou precisão preditiva.
 
-Regras:
-- Dados atuais são fictícios; identificar como demonstrativos.
-- Não afirmar cobertura estadual com seis municípios.
-- Não chamar heurísticas de IA ou previsões validadas.
-- Não afirmar disponibilidade real de leitos, equipe, transporte ou compatibilidade clínica.
-- Toda alternativa de redistribuição exige validação humana e regulatória.
-- Usar código IBGE como identificador municipal quando CSVs forem integrados.
-- Cada indicador real deve ter fonte, competência, unidade, extração e qualidade.
+## Arquitetura
+- `lib/domain`: entidades e regras independentes de UI.
+- `lib/application`: casos de uso e serviços.
+- `lib/data`: fontes e repositórios.
+- `lib/pages`, `lib/widgets`, `lib/presentation`: interface e navegação.
+- `test`: testes automatizados.
 
-Qualidade:
-- Evitar any e non-null assertions sem justificativa.
-- Regras de cálculo em src/application, com testes Vitest.
-- Filtros devem alterar efetivamente os dados.
-- Executar pnpm build, pnpm exec tsc --noEmit e pnpm test.
+## Qualidade obrigatória
+Após mudanças, executar:
+```bash
+flutter pub get
+flutter analyze
+flutter test
+flutter build web --release
+```
+Corrigir erros e avisos introduzidos. Não afirmar que uma validação foi executada se ela não foi.
+
+## Dados e segurança
+- Dados demonstrativos devem permanecer identificados como demonstrativos.
+- Ausência de informação deve ser representada como desconhecida, nunca como zero ou disponibilidade confirmada.
+- Quantidade instalada, operacional e disponível são conceitos distintos.
+- Cenários de redistribuição são simulações exploratórias; não são ordens de transferência nem recomendações clínicas.
