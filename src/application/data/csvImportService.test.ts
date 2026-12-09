@@ -13,6 +13,13 @@ describe("importObservationsCsv", () => {
     expect(result.issues).toHaveLength(0);
   });
 
+  it("parses Brazilian thousands separators without decimal commas", () => {
+    const csv = "codigo_ibge,indicador,valor,competencia\n4202404,Casos,1.234,2026-12";
+    const result = importObservationsCsv(csv, "thousands.csv");
+
+    expect(result.observations[0]?.value).toBe(1234);
+  });
+
   it("rejects rows with invalid IBGE codes and negative values", () => {
     const csv = "codigo_ibge,indicador,valor,competencia\n123,Casos,2,2026-12\n4202404,Casos,-1,2026-12";
     const result = importObservationsCsv(csv, "invalid.csv");
