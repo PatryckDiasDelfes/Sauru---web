@@ -1,2 +1,5 @@
 /data/desafio11.zip
 /tool/__pycache__/
+/.dart_tool/
+/build/
+/debug.log

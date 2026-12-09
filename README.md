@@ -8,13 +8,18 @@ flutter pub get
 flutter run -d chrome
 ```
 
-Estrutura:
-- `lib/data.dart` — municípios, listas e helpers
-- `lib/state.dart` — `AppState` (ChangeNotifier) + `AppScope` (InheritedNotifier)
-- `lib/app_shell.dart` — sidebar (fixa ≥1000px, drawer no mobile) e header
-- `lib/widgets/charts.dart` — sparkline, gráficos e mapa via `CustomPainter` (com parser dos paths SVG originais)
-- `lib/widgets/common.dart` — painéis, dropdowns, grade responsiva etc.
-- `lib/pages/` — as 6 telas
+## Estrutura do código
+
+- `lib/app/` gerencia navegação, estado compartilhado e a estrutura do aplicativo.
+- `lib/domain/` define os modelos territoriais e os cálculos de previsão e planejamento em Dart.
+- `lib/data/` carrega os arquivos locais e converte os dados para os tipos usados pelo aplicativo.
+- `lib/presentation/` reúne telas, widgets compartilhados, tema e formatação para exibição.
+- `assets/` contém os agregados e a malha usados pelo Flutter. `tool/` contém os scripts de importação e validação.
+
+```sh
+dart format --output=none --set-exit-if-changed lib
+flutter analyze
+```
 
 ## Base local do Desafio 11
 
