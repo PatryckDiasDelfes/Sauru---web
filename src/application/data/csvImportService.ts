@@ -107,12 +107,15 @@ export function importObservationsCsv(
   const sourceIndex = findColumn(headers, ["fonte", "source"]);
   const datasetIndex = findColumn(headers, ["dataset", "conjunto", "base"]);
 
-  const missing = [
+  const requiredColumns: Array<[string, number]> = [
     ["código IBGE", codeIndex],
     ["indicador", indicatorIndex],
     ["valor", valueIndex],
     ["competência/período", periodIndex],
-  ].filter(([, index]) => index < 0).map(([name]) => name as string);
+  ];
+  const missing = requiredColumns
+    .filter(([, index]) => index < 0)
+    .map(([name]) => name);
 
   if (missing.length > 0) {
     return {
@@ -138,7 +141,8 @@ export function importObservationsCsv(
     const line = index + 2;
     const municipalityCodeIbge = (row[codeIndex] ?? "").replace(/\D/g, "");
     const indicatorName = row[indicatorIndex] ?? "";
-    const value = parseBrazilianNumber(row[valueIndex] ?? "");
+    const rawValue = row[valueIndex] ?? "";
+    const value = parseBrazilianNumber(rawValue);
     const referencePeriod = row[periodIndex] ?? "";
     const unit = unitIndex >= 0 ? (row[unitIndex] ?? "") : "registros";
 
@@ -150,7 +154,7 @@ export function importObservationsCsv(
       issues.push({ row: line, reason: "Indicador não informado." });
       return;
     }
-    if (!Number.isFinite(value) || value < 0) {
+    if (!rawValue.trim() || !Number.isFinite(value) || value < 0) {
       issues.push({ row: line, reason: "Valor deve ser numérico e não negativo." });
       return;
     }
