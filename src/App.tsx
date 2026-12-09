@@ -18,6 +18,7 @@ const initialCity = cities.find((city) => city.name === "Blumenau")?.code ?? cit
 function App() {
   const [page, setPage] = useState<Page>("overview");
   const [selectedCode, setSelectedCode] = useState(initialCity);
+  const [showCityDetail, setShowCityDetail] = useState(false);
   const [mobileNav, setMobileNav] = useState(false);
 
   const selectCity = (code: string) => {
@@ -26,6 +27,7 @@ function App() {
   const openCity = (code: string, target: "cities" | "map" = "cities") => {
     selectCity(code);
     setPage(target);
+    setShowCityDetail(target === "cities");
   };
 
   const title = nav.find((item) => item.id === page)?.label;
@@ -36,7 +38,9 @@ function App() {
       case "map":
         return <Desafio11MapPage selectedCode={selectedCode} selectCity={selectCity} openCity={(code) => openCity(code, "cities")} />;
       case "cities":
-        return <Desafio11CitiesPage selectedCode={selectedCode} selectCity={selectCity} openCity={(code) => openCity(code, "cities")} />;
+        return showCityDetail
+          ? <Desafio11CityPage selectedCode={selectedCode} selectCity={selectCity} setPage={setPage} backToList={() => setShowCityDetail(false)} />
+          : <Desafio11CitiesPage selectedCode={selectedCode} selectCity={selectCity} openCity={(code) => openCity(code, "cities")} />;
       case "forecasts":
         return <Desafio11ForecastPage selectedCode={selectedCode} selectCity={selectCity} />;
       case "planning":
@@ -52,7 +56,7 @@ function App() {
       title={title}
       mobileNav={mobileNav}
       alertCount={0}
-      onNavigate={(nextPage) => { setPage(nextPage); setMobileNav(false); }}
+      onNavigate={(nextPage) => { setPage(nextPage); setShowCityDetail(false); setMobileNav(false); }}
       onToggleMobileNav={() => setMobileNav((current) => !current)}
     >
       {content}
