@@ -410,6 +410,7 @@ export function Desafio11PlanningPage() {
   });
 
   return <>
+    <style>{ "@media print { .sidebar, header, .mobile-menu, button { display: none !important; } .app-shell > main { margin: 0 !important; width: 100% !important; } .page-content { padding: 0 !important; } .panel { break-inside: avoid; box-shadow: none !important; } body { background: #fff !important; } }" }</style>
     <SectionHeading eyebrow="PLANEJAMENTO DA REDE" title="Realocação de leitos" description="Planeje cenários de transferência, distribua pacientes entre hospitais elegíveis e compare o impacto na capacidade da rede." action={<div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}><button className="outline-btn" onClick={() => window.print()}>Imprimir / PDF</button><button className="outline-btn" onClick={resetSimulation}>Restaurar</button></div>} />
     <Note><strong>Modo demonstrativo.</strong> Hospitais, CNES, capacidades, ocupações e coordenadas são fictícios. O histórico fica salvo somente neste navegador. Nenhuma simulação consulta disponibilidade real, substitui regulação ou autoriza transferências.</Note>
 
@@ -454,7 +455,7 @@ export function Desafio11PlanningPage() {
             const valid = Number.isInteger(occupied) && occupied >= 0 && occupied <= total;
             const status = valid ? classifyOccupancy(occupied, total) : null;
             const maxReceivable = status === "normal" ? Math.max(0, Math.ceil(total * .85) - 1 - occupied) : 0;
-            return <div key={demo.hospital.cnesCode} style={{ display: "grid", gridTemplateColumns: "minmax(150px,1.2fr) minmax(110px,.6fr) minmax(150px,1fr) minmax(110px,.7fr)", gap: 14, alignItems: "center", padding: 14, border: "1px solid #e8ebe6", borderRadius: 12, background: "#fff" }}>
+            return <div key={demo.hospital.cnesCode} style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(145px, 1fr))", gap: 14, alignItems: "center", padding: 14, border: "1px solid #e8ebe6", borderRadius: 12, background: "#fff" }}>
               <div><b style={{ color: "#263c30", fontSize: 13 }}>{demo.hospital.name}</b><small style={{ display: "block", color: "#879087", marginTop: 4 }}>CNES demonstrativo · {demo.hospital.cnesCode}</small></div>
               <label style={{ display: "grid", gap: 5, color: "#68736c", fontSize: 11 }}>Leitos ocupados<input aria-label={"Leitos ocupados em " + demo.hospital.name} type="number" min="0" max={total} value={occupied} onChange={(event) => { setCandidateOccupancies((current) => current.map((value, itemIndex) => itemIndex === index ? Number(event.target.value) : value)); setDistribution(null); }} style={{ width: 88, height: 38, padding: "0 8px", border: "1px solid " + (status ? occupancyTone(status).border : "#d9ddda"), borderRadius: 8, background: "#fff", color: "#203d30", fontWeight: 700 }} /></label>
               <OccupancyVisual occupied={occupied} total={total} compact />
@@ -483,7 +484,7 @@ export function Desafio11PlanningPage() {
         <div className="panel-head"><div><h2>Plano de distribuição</h2><p>Alocação pelos hospitais elegíveis mais próximos, respeitando o limite de 85%.</p></div><div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}><button className="outline-btn" onClick={exportCsv}>Exportar CSV</button><button className="outline-btn" onClick={() => window.print()}>Imprimir / PDF</button></div></div>
         <div className="metric-grid" style={{ marginTop: 14 }}><Metric label="Pacientes solicitados" value={String(incomingBeds)} note="Transferência simulada" /><Metric label="Distribuídos" value={String(incomingBeds - distribution.unallocatedBeds)} note="Entre até 3 destinos" /><Metric label="Sem destino" value={String(distribution.unallocatedBeds)} note="Capacidade insuficiente" /><Metric label="Hospitais receptores" value={String(distribution.allocations.length)} note="Elegíveis por distância" /></div>
         {distribution.allocations.length > 0 ? <div style={{ display: "grid", gap: 12, marginTop: 18 }}>
-          {distribution.allocations.map((item) => <div key={item.hospital.cnesCode} style={{ display: "grid", gridTemplateColumns: "minmax(160px,1fr) minmax(130px,1fr) minmax(110px,.7fr)", gap: 14, alignItems: "center", padding: 15, border: "1px solid #e4eae4", borderRadius: 12 }}>
+          {distribution.allocations.map((item) => <div key={item.hospital.cnesCode} style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(160px, 1fr))", gap: 14, alignItems: "center", padding: 15, border: "1px solid #e4eae4", borderRadius: 12 }}>
             <div><b>{item.hospital.name}</b><small style={{ display: "block", color: "#89918a", marginTop: 4 }}>{item.distanceKm.toFixed(1).replace(".", ",")} km · {item.incomingBeds} pacientes recebidos</small></div>
             <div><small style={{ display: "block", color: "#89918a", marginBottom: 5 }}>Ocupação após transferência</small><OccupancyVisual occupied={item.occupiedBedsAfter} total={item.hospital.beds[bedType]} compact /></div>
             <div style={{ textAlign: "right" }}><small style={{ color: "#89918a" }}>Antes → depois</small><b style={{ display: "block", fontSize: 17 }}>{item.occupiedBedsBefore} → {item.occupiedBedsAfter}</b><small style={{ color: "#24734a" }}>+{item.incomingBeds} leitos</small></div>
@@ -497,7 +498,7 @@ export function Desafio11PlanningPage() {
     <section className="panel" style={{ padding: 22, marginBottom: 20 }}>
       <div className="panel-head"><div><h2>Histórico de simulações</h2><p>Últimos 10 cenários, salvos localmente neste navegador.</p></div><button className="text-btn" onClick={() => setHistory([])} disabled={history.length === 0}>Limpar histórico</button></div>
       {history.length === 0 ? <p style={{ color: "#7c877e", padding: 14 }}>Nenhuma simulação salva ainda.</p> : <div style={{ display: "grid", gap: 8, marginTop: 12 }}>
-        {history.map((entry) => <div key={entry.id} style={{ display: "grid", gridTemplateColumns: "1.2fr .8fr .8fr 1fr", gap: 10, alignItems: "center", padding: 12, border: "1px solid #e8ebe6", borderRadius: 10 }}>
+        {history.map((entry) => <div key={entry.id} style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(145px, 1fr))", gap: 10, alignItems: "center", padding: 12, border: "1px solid #e8ebe6", borderRadius: 10 }}>
           <div><b style={{ fontSize: 12 }}>{entry.incomingBeds} pacientes · {entry.bedType === "clinical" ? "Clínico" : "UTI adulto"}</b><small style={{ display: "block", color: "#89918a", marginTop: 3 }}>{new Date(entry.createdAt).toLocaleString("pt-BR")}</small></div>
           <span style={{ fontSize: 11, color: "#68736c" }}>Origem: {entry.sourceOccupied} ocupados</span>
           <span style={{ fontSize: 11, color: entry.unallocatedBeds ? "#b42318" : "#24734a" }}>{entry.incomingBeds - entry.unallocatedBeds}/{entry.incomingBeds} distribuídos</span>
