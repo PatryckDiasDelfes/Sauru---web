@@ -13,12 +13,13 @@ class Municipality {
       name = row['name'] as String,
       region = row['region'] as String,
       admissions = Map<String, int>.from(row['admissions'] as Map),
+      patientDays = row['patientDays'] as int?,
       beds = row['beds'] as int?,
       equipment = row['equipment'] as int?;
 
   final String code, name, region;
   final Map<String, int> admissions;
-  final int? beds, equipment;
+  final int? beds, equipment, patientDays;
 }
 
 class TerritoryData {

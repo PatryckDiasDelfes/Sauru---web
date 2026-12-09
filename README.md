@@ -1,6 +1,6 @@
 # SAURU — Inteligência Territorial em Saúde (Flutter)
 
-Port do protótipo React/Figma Make para Flutter. Visão geral, mapa, municípios e dados usam a base histórica local do Desafio 11. Previsões e planejamento são demonstrativos.
+Port do protótipo React/Figma Make para Flutter. O painel usa a base histórica local do Desafio 11.
 
 ```bash
 flutter create . --platforms=web,android,ios,windows,macos,linux   # gera as pastas de plataforma
@@ -26,7 +26,19 @@ competência de junho de 2026. Um traço indica ausência de registro.
 
 Para regenerar o asset, execute `python3 tool/importar_desafio.py "/caminho/desafio.zip"`
 com o ZIP remontado. O importador usa as tabelas municipais e agregadas.
-As telas de cenário e previsão continuam demonstrativas.
+A previsão usa a média arredondada das três competências mais recentes por
+município do hospital, repetida por 1, 3 ou 6 meses. O erro de referência usa
+uma previsão retrospectiva para a última competência, com os três meses
+anteriores. Uma série com mês ausente não gera estimativa.
+
+O planejamento combina leitos SUS do CNES, internações e pacientes-dia do
+SIH/SUS na competência de referência. O limite por destino é a margem em
+leitos-dia, limitada a zero quando negativa, dividida pela permanência média
+na origem, arredondada para baixo e limitada às internações da origem.
+Os fluxos são históricos, por município de residência e hospital. As distâncias
+são em linha reta. A margem é uma aproximação mensal, pois pacientes-dia
+são atribuídos ao mês de entrada. O cenário não mede disponibilidade em tempo
+real nem compatibilidade de especialidades.
 
 ### Base integral e restauração local
 

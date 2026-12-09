@@ -22,7 +22,7 @@ with zipfile.ZipFile(sys.argv[1]) as archive:
         row["cod_ibge6"]: {
             "code": row["cod_ibge6"], "name": row["municipio"],
             "region": row["regiao_saude"], "admissions": {},
-            "beds": None, "equipment": None,
+            "beds": None, "equipment": None, "patientDays": None,
         }
         for row in rows("municipios")
     }
@@ -32,6 +32,20 @@ with zipfile.ZipFile(sys.argv[1]) as archive:
         if city is not None and PRIMEIRO_MES <= month <= ULTIMO_MES:
             admissions = city["admissions"]
             admissions[month] = admissions.get(month, 0) + int(row["internacoes"])
+            if month == ULTIMO_MES:
+                city["patientDays"] = (city["patientDays"] or 0) + int(row["pacientes_dia"])
+    distances = {code: {} for code in cities}
+    for row in rows("distancias"):
+        origin, destination = row["origem"], row["destino"]
+        if origin in cities and destination in cities:
+            distances[origin][destination] = float(row["distancia_km"])
+    flows = {code: {} for code in cities}
+    for row in rows("fluxo_pacientes"):
+        origin = row["cod_mun_residencia"]
+        destination = row["cod_mun_internacao"]
+        if row["mes_internacao"] == ULTIMO_MES and origin in cities and destination in cities:
+            flow = flows[origin]
+            flow[destination] = flow.get(destination, 0) + int(row["internacoes"])
     for source, metric, column in [
         ("leitos_mensal", "beds", "qt_sus"),
         ("equipamentos_mensal", "equipment", "qt_existente_sus"),
@@ -59,4 +73,9 @@ if boundaries.keys() != cities.keys():
     raise ValueError("A malha e o cadastro municipal têm códigos diferentes.")
 ASSET.with_name("malha_sc.json").write_text(
     json.dumps(boundaries, separators=(",", ":")) + "\n", encoding="utf-8"
+)
+
+ASSET.with_name("planejamento_sc.json").write_text(
+    json.dumps({"month": ULTIMO_MES, "distances": distances, "flows": flows},
+               separators=(",", ":")) + "\n", encoding="utf-8"
 )

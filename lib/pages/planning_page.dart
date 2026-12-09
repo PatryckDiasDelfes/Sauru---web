@@ -1,156 +1,124 @@
+import 'dart:convert';
 import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
-import '../data.dart';
+import 'package:flutter/services.dart';
+
 import '../state.dart';
-import '../theme.dart';
+import '../territory_data.dart';
 import '../widgets/common.dart';
 
 class PlanningPage extends StatefulWidget {
   const PlanningPage({super.key});
+
   @override
   State<PlanningPage> createState() => _PlanningPageState();
 }
 
 class _PlanningPageState extends State<PlanningPage> {
-  final constraints = {'Compatibilidade de atendimento': true, 'Capacidade de transporte sanitário': true, 'Margem mínima no destino': true};
+  static final _inputs = rootBundle.loadString('assets/planejamento_sc.json').then(
+    (source) => jsonDecode(source) as Map<String, dynamic>,
+  );
+  int _requested = 20;
 
   @override
   Widget build(BuildContext context) {
-    final s = AppScope.of(context);
-    final city = s.city, dest = s.destinationCity;
-    final others = cities.where((c) => c.name != s.selectedCity && c.name != s.destination).take(3).toList();
-    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      const PageHeading(eyebrow: 'PLANEJAMENTO OPERACIONAL', title: 'Simulação de redistribuição', subtitle: 'Compare alternativas territoriais antes de coordenar uma resposta.'),
-      const Note(warning: true, strong: 'Apoio à decisão, não autorização.', text: 'As recomendações são simulações e não substituem regulação, avaliação clínica ou pactuação entre gestores.'),
-      SplitRow(
-        leftFlex: 2, rightFlex: 3, breakpoint: 1000,
-        left: Panel(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          const PanelHead('Parâmetros do cenário', subtitle: 'Ajuste as premissas da simulação'),
-          SizedBox(width: double.infinity, child: Dropdown(label: 'Município de origem', value: s.selectedCity, options: [for (final c in cities) c.name], onChanged: s.setCity)),
-          const SizedBox(height: 14),
-          SizedBox(width: double.infinity, child: Dropdown(label: 'Município de destino', value: s.destination,
-              options: [for (final c in cities) if (c.name != s.selectedCity) c.name], onChanged: s.setDestination)),
-          const SizedBox(height: 18),
-          _range('Atendimentos a redistribuir', '${s.transfer.round()}/semana', s.transfer, 10, 90, s.setTransfer),
-          _range('Prioridade para distância', '${s.distanceWeight.round()}%', s.distanceWeight, 20, 100, s.setDistanceWeight),
-          const SizedBox(height: 6),
-          const Text('Limitações consideradas', style: TextStyle(fontWeight: FontWeight.w700)),
-          for (final k in constraints.keys)
-            CheckboxListTile(
-              value: constraints[k], dense: true, contentPadding: EdgeInsets.zero,
-              controlAffinity: ListTileControlAffinity.leading, title: Text(k),
-              onChanged: (v) => setState(() => constraints[k] = v ?? false),
-            ),
-          const SizedBox(height: 10),
-          PrimaryButton('Recalcular cenário', full: true, onPressed: () => ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Cenário recalculado (simulação demonstrativa).')))),
-        ])),
-        right: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Panel(
-            color: C.green,
-            child: DefaultTextStyle(
-              style: const TextStyle(color: Colors.white),
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-                  decoration: BoxDecoration(color: C.orange, borderRadius: BorderRadius.circular(20)),
-                  child: const Row(mainAxisSize: MainAxisSize.min, children: [
-                    Icon(Icons.check, size: 14, color: Colors.white), SizedBox(width: 4),
-                    Text('CENÁRIO RECOMENDADO', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, letterSpacing: 1)),
-                  ]),
-                ),
-                const SizedBox(height: 20),
-                Row(children: [
-                  Expanded(child: _endpoint('O', 'ORIGEM', city)),
-                  Column(children: [
-                    Text('${(city.pressure - dest.pressure).abs() + 65} km', style: const TextStyle(fontWeight: FontWeight.w700)),
-                    const Icon(Icons.arrow_forward, color: C.orange),
-                  ]),
-                  const SizedBox(width: 12),
-                  Expanded(child: _endpoint('D', 'DESTINO', dest)),
-                ]),
-                const Divider(color: Colors.white24, height: 32),
-                Row(children: [
-                  _impact('VOLUME', '${s.transfer.round()}', '/sem'),
-                  _impact('NOVA PRESSÃO NA ORIGEM', '${math.max(45, city.pressure - s.improvement)}', '/100'),
-                  _impact('MARGEM NO DESTINO', '${math.max(8, 31 - (s.transfer / 5).round())}', '%'),
-                ]),
-                const SizedBox(height: 18),
-                const Text('Por que este cenário?', style: TextStyle(fontWeight: FontWeight.w700)),
-                const SizedBox(height: 6),
-                const Text(
-                  'Combina compatibilidade assistencial, capacidade simulada disponível e distância operacional aceitável. A redistribuição reduz a pressão projetada sem ultrapassar a margem de segurança definida no destino.',
-                  style: TextStyle(color: Colors.white70, height: 1.45),
-                ),
-              ]),
-            ),
+    final state = AppScope.of(context);
+    return LocalTerritory(builder: (data) => FutureBuilder(
+      future: _inputs,
+      builder: (context, snapshot) {
+        if (snapshot.hasError) return const Text('Não foi possível carregar os dados de planejamento.');
+        final inputs = snapshot.data;
+        if (inputs == null) return const Center(child: CircularProgressIndicator());
+        if (inputs['month'] != data.month) {
+          return const Text('As competências da base de planejamento e dos indicadores divergem.');
+        }
+        final origin = data.city(state.territoryCode);
+        final distances = ((inputs['distances'] as Map)[origin.code] as Map);
+        final flows = ((inputs['flows'] as Map)[origin.code] as Map);
+        final admissions = origin.admissions[data.month] ?? 0;
+        final patientDays = origin.patientDays ?? 0;
+        final days = DateTime.parse('${data.month}-01');
+        final daysInMonth = DateTime(days.year, days.month + 1, 0).day;
+        final hasOriginData = admissions > 0 && patientDays > 0;
+        final targets = <_Destination>[];
+        if (hasOriginData) {
+          for (final city in data.cities) {
+            final distance = distances[city.code] as num?;
+            final beds = city.beds;
+            final used = city.patientDays;
+            if (city.code == origin.code || distance == null || beds == null || used == null) continue;
+            final free = math.max(0, beds * daysInMonth - used);
+            final limit = math.min(admissions, free * admissions ~/ patientDays);
+            if (limit == 0) continue;
+            targets.add(_Destination(city.name, distance, limit, flows[city.code] as int?));
+          }
+          targets.sort((a, b) {
+            final comparison = a.distance.compareTo(b.distance);
+            return comparison != 0 ? comparison : a.name.compareTo(b.name);
+          });
+        }
+        return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          PageHeading(
+            eyebrow: 'SIH/SUS · CNES · BASE LOCAL',
+            title: 'Planejamento operacional',
+            subtitle: 'Cenário mensal de redistribuição · ${data.month}',
           ),
-          const SizedBox(height: 20),
-          const Row(children: [
-            Text('Cenários comparativos', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 16)),
-            Spacer(),
-            Text('Ordenados por viabilidade', style: TextStyle(color: C.muted, fontSize: 12)),
-          ]),
-          const SizedBox(height: 10),
-          for (var i = 0; i < others.length; i++)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 10),
-              child: Material(
-                color: Colors.white,
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14), side: const BorderSide(color: C.line)),
-                child: InkWell(
-                  borderRadius: BorderRadius.circular(14),
-                  onTap: () => s.setDestination(others[i].name),
-                  child: Padding(
-                    padding: const EdgeInsets.all(16),
-                    child: Row(children: [
-                      Text('0${i + 2}', style: const TextStyle(color: C.muted, fontWeight: FontWeight.w800)),
-                      const SizedBox(width: 14),
-                      Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                        Text(others[i].name, style: const TextStyle(fontWeight: FontWeight.w700)),
-                        Text(others[i].region, style: const TextStyle(color: C.muted, fontSize: 12)),
-                      ])),
-                      _kv('DISTÂNCIA', '${75 + i * 34} km'),
-                      const SizedBox(width: 18),
-                      _kv('VIABILIDADE', '${82 - i * 9}%'),
-                      const Icon(Icons.chevron_right, color: C.muted),
-                    ]),
-                  ),
-                ),
+          Panel(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            const PanelHead('Município de origem'),
+            MunicipalityPicker(data: data, selected: origin.code, onChanged: state.selectTerritory),
+            if (hasOriginData) ...[
+              const SizedBox(height: 12),
+              Text('Internações a considerar: ${math.min(_requested, admissions)}'),
+              Slider(
+                min: 1,
+                max: math.max(2, admissions).toDouble(),
+                value: math.min(_requested, admissions).toDouble(),
+                divisions: math.max(1, admissions - 1),
+                onChanged: admissions == 1 ? null : (value) => setState(() => _requested = value.round()),
               ),
-            ),
-        ]),
-      ),
-    ]);
-  }
-
-  Widget _range(String l, String v, double val, double min, double max, ValueChanged<double> on) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Row(children: [Text(l, style: const TextStyle(color: C.muted)), const Spacer(), Text(v, style: const TextStyle(fontWeight: FontWeight.w700))]),
-        Slider(value: val, min: min, max: max, onChanged: on),
-      ]);
-
-  Widget _endpoint(String letter, String label, City c) => Row(children: [
-        CircleAvatar(radius: 16, backgroundColor: Colors.white12, child: Text(letter, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800))),
-        const SizedBox(width: 10),
-        Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text(label, style: const TextStyle(fontSize: 10, color: Colors.white60, letterSpacing: 1.2)),
-          Text(c.name, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
-          Text('${c.pressure}/100 pressão', style: const TextStyle(fontSize: 12, color: Colors.white60)),
-        ])),
-      ]);
-
-  Widget _impact(String l, String v, String u) => Expanded(
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text(l, style: const TextStyle(fontSize: 10, color: Colors.white60, letterSpacing: 1)),
-          const SizedBox(height: 4),
-          Text.rich(TextSpan(children: [
-            TextSpan(text: v, style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w800)),
-            TextSpan(text: u, style: const TextStyle(color: Colors.white60)),
+              Text('Permanência média na origem: ${(patientDays / admissions).toStringAsFixed(1)} dias'),
+            ],
           ])),
-        ]),
-      );
+          const SizedBox(height: 16),
+          Panel(child: Column(children: [
+            const PanelHead('Destinos com margem estimada', subtitle: 'Ordenados pela distância em linha reta entre sedes'),
+            if (!hasOriginData)
+              const Text('A origem precisa ter internações e pacientes-dia registrados na competência.')
+            else if (targets.isEmpty)
+              const Text('Sem destinos com dados suficientes e margem positiva.')
+            else
+              for (final target in targets.take(10))
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: Text(target.name),
+                  subtitle: Text(
+                    '${target.distance.toStringAsFixed(1)} km · Fluxo observado: ${metricValue(target.flow)}',
+                  ),
+                  trailing: Text('${metricValue(math.min(_requested, target.limit))} / ${metricValue(target.limit)}'),
+                ),
+            if (targets.isNotEmpty)
+              const Text('Internações no cenário / limite estimado por destino. Cada destino é uma alternativa independente.'),
+          ])),
+          const SizedBox(height: 16),
+          const Note(
+            strong: 'Cenário exploratório com dados históricos.',
+            text: 'A margem usa leitos SUS × dias do mês menos pacientes-dia observados. '
+                'O limite usa a permanência média da origem. O fluxo observado conta internações '
+                'por residência na origem e hospital no destino. O cenário exige avaliação da regulação, '
+                'do transporte e da disponibilidade assistencial.',
+          ),
+        ]);
+      },
+    ));
+  }
+}
 
-  Widget _kv(String k, String v) => Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
-        Text(k, style: const TextStyle(fontSize: 10, color: C.muted, letterSpacing: 1)),
-        Text(v, style: const TextStyle(fontWeight: FontWeight.w700)),
-      ]);
+class _Destination {
+  const _Destination(this.name, this.distance, this.limit, this.flow);
+
+  final String name;
+  final num distance;
+  final int limit;
+  final int? flow;
 }

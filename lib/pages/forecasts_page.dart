@@ -1,91 +1,99 @@
-import 'dart:math' as math;
 import 'package:flutter/material.dart';
-import '../data.dart';
+
 import '../state.dart';
-import '../theme.dart';
-import '../widgets/charts.dart';
+import '../territory_data.dart';
 import '../widgets/common.dart';
 
 class ForecastsPage extends StatefulWidget {
   const ForecastsPage({super.key});
+
   @override
   State<ForecastsPage> createState() => _ForecastsPageState();
 }
 
 class _ForecastsPageState extends State<ForecastsPage> {
-  String indicator = 'Internações estimadas';
+  int _horizon = 3;
 
   @override
   Widget build(BuildContext context) {
-    final s = AppScope.of(context);
-    final city = s.city;
-    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      PageHeading(
-        eyebrow: 'INTELIGÊNCIA PREDITIVA',
-        title: 'Previsões assistenciais',
-        subtitle: 'Antecipe mudanças de demanda e avalie limites operacionais.',
-        trailing: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-          decoration: BoxDecoration(color: C.green.withValues(alpha: .08), borderRadius: BorderRadius.circular(20)),
-          child: const Row(mainAxisSize: MainAxisSize.min, children: [
-            Icon(Icons.check, size: 16, color: C.green), SizedBox(width: 6),
-            Text('Modelo calibrado · 87% confiança', style: TextStyle(color: C.green, fontWeight: FontWeight.w600, fontSize: 13)),
-          ]),
-        ),
-      ),
-      FilterBar(children: [
-        Dropdown(label: 'Município', value: s.selectedCity, options: [for (final c in cities) c.name], onChanged: s.setCity),
-        Dropdown(label: 'Condição', value: s.disease, options: diseases, onChanged: s.setDisease),
-        Dropdown(label: 'Indicador', value: indicator, options: const ['Internações estimadas', 'Ocupação de leitos'], onChanged: (v) => setState(() => indicator = v)),
-        Dropdown(label: 'Horizonte', value: s.horizon, options: horizons, onChanged: s.setHorizon),
-      ]),
-      ResponsiveGrid(minItemWidth: 220, children: [
-        StatTile(label: 'DEMANDA ATUAL', value: '${city.demand}', foot: 'atendimentos/semana'),
-        StatTile(label: 'PICO PROJETADO', value: '${city.demand + 58}', foot: 'na semana 7', valueColor: C.orange),
-        StatTile(label: 'CAPACIDADE ESTIMADA', value: '${city.capacity}', foot: 'atendimentos/semana'),
-        StatTile(label: 'EXCEDENTE POTENCIAL', value: '+${math.max(12, city.demand + 58 - city.capacity)}', foot: 'requer planejamento', valueColor: C.orange),
-      ]),
-      const SizedBox(height: 16),
-      Panel(child: Column(children: [
-        PanelHead('${s.disease} em ${s.selectedCity}', subtitle: 'Histórico observado e projeção probabilística • dados fictícios', trailing: const GhostButton('Exportar')),
-        ForecastChart(horizon: s.horizon),
-      ])),
-      const SizedBox(height: 16),
-      SplitRow(
-        left: const _Insight(
-          warning: true, icon: Icons.warning_amber_rounded, eyebrow: 'SINAL ANTECIPADO', title: 'Capacidade pode ser superada',
-          text: 'O cenário central indica excedente a partir da semana 5, com maior pressão entre as semanas 7 e 9.',
-        ),
-        right: _Insight(
-          icon: Icons.route_outlined, eyebrow: 'OPORTUNIDADE OPERACIONAL', title: 'Antecipar coordenação regional',
-          text: 'Florianópolis e Criciúma apresentam margem simulada compatível com parte da demanda projetada.',
-          action: LinkButton('Simular redistribuição →', () => s.go(PageId.planning)),
-        ),
-      ),
-    ]);
-  }
-}
+    final state = AppScope.of(context);
+    return LocalTerritory(builder: (data) {
+      final city = data.city(state.territoryCode);
+      final months = data.months;
+      final latest = months.reversed.take(3).map((m) => city.admissions[m]).toList();
+      final prior = months.reversed.skip(1).take(3).map((m) => city.admissions[m]).toList();
+      final forecast = _mean(latest);
+      final historicalEstimate = _mean(prior);
+      final observed = city.admissions[data.month];
+      final error = historicalEstimate == null || observed == null
+          ? null
+          : (historicalEstimate - observed).abs();
+      final month = DateTime.parse('${data.month}-01');
 
-class _Insight extends StatelessWidget {
-  final bool warning;
-  final IconData icon;
-  final String eyebrow, title, text;
-  final Widget? action;
-  const _Insight({this.warning = false, required this.icon, required this.eyebrow, required this.title, required this.text, this.action});
-  @override
-  Widget build(BuildContext context) => Panel(
-        color: warning ? const Color(0xFFFFF4EC) : Colors.white,
-        child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Icon(icon, color: warning ? C.orange : C.green),
-          const SizedBox(width: 14),
-          Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Eyebrow(eyebrow, color: warning ? C.orange : C.green2),
-            const SizedBox(height: 6),
-            Text(title, style: Theme.of(context).textTheme.titleMedium),
-            const SizedBox(height: 6),
-            Text(text, style: const TextStyle(color: C.muted, height: 1.45)),
-            if (action != null) Padding(padding: const EdgeInsets.only(top: 6), child: action!),
-          ])),
+      return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        PageHeading(
+          eyebrow: 'SIH/SUS · BASE LOCAL',
+          title: 'Previsões assistenciais',
+          subtitle: 'Internações mensais por município do hospital · base até ${data.month}',
+        ),
+        SplitRow(
+          left: Panel(child: MunicipalityPicker(
+            data: data, selected: city.code, onChanged: state.selectTerritory,
+          )),
+          right: Panel(child: DropdownButton<int>(
+            isExpanded: true,
+            value: _horizon,
+            items: [
+              for (final n in [1, 3, 6])
+                DropdownMenuItem(value: n, child: Text(n == 1 ? '1 mês' : '$n meses')),
+            ],
+            onChanged: (value) {
+              if (value != null) setState(() => _horizon = value);
+            },
+          )),
+        ),
+        const SizedBox(height: 16),
+        ResponsiveGrid(minItemWidth: 220, children: [
+          StatTile(label: 'ÚLTIMO MÊS OBSERVADO', value: metricValue(observed), foot: data.month),
+          StatTile(label: 'ESTIMATIVA MENSAL', value: metricValue(forecast), foot: 'Média dos três últimos meses'),
+          StatTile(label: 'ERRO NO ÚLTIMO MÊS', value: metricValue(error), foot: 'Estimativa feita com os três meses anteriores'),
         ]),
-      );
+        const SizedBox(height: 16),
+        SplitRow(
+          left: Panel(child: Column(children: [
+            const PanelHead('Histórico observado'),
+            for (final period in months.reversed)
+              ListTile(dense: true, title: Text(period), trailing: Text(metricValue(city.admissions[period]))),
+          ])),
+          right: Panel(child: Column(children: [
+            PanelHead('Estimativa após ${data.month}', subtitle: city.name),
+            if (forecast == null)
+              const Text('O município precisa ter registros nos três últimos meses para gerar uma estimativa.')
+            else
+              for (var i = 1; i <= _horizon; i++)
+                ListTile(
+                  dense: true,
+                  title: Text(_monthLabel(DateTime(month.year, month.month + i))),
+                  trailing: Text(metricValue(forecast)),
+                ),
+          ])),
+        ),
+        const SizedBox(height: 16),
+        const Note(
+          strong: 'Estimativa de referência.',
+          text: 'A média móvel permanece constante no horizonte escolhido. '
+              'As datas seguem a última competência local e o erro compara apenas um mês histórico.',
+        ),
+      ]);
+    });
+  }
+
+  int? _mean(List<int?> values) {
+    final observed = values.whereType<int>().toList();
+    if (observed.length != 3) return null;
+    return (observed.reduce((a, b) => a + b) / 3).round();
+  }
+
+  String _monthLabel(DateTime value) =>
+      '${value.year}-${value.month.toString().padLeft(2, '0')}';
 }

@@ -137,7 +137,7 @@ class _Sidebar extends StatelessWidget {
               SizedBox(height: 6),
               Text('Base local do SUS', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w700)),
               SizedBox(height: 4),
-              Text('Previsões e planejamento demonstrativos.', style: TextStyle(color: Colors.white60, fontSize: 12)),
+              Text('Indicadores e cenários com dados históricos.', style: TextStyle(color: Colors.white60, fontSize: 12)),
             ]),
           ),
           const SizedBox(height: 14),
