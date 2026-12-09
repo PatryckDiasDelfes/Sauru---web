@@ -44,7 +44,7 @@ function App() {
       case "forecasts":
         return <Desafio11ForecastPage selectedCode={selectedCode} selectCity={selectCity} />;
       case "planning":
-        return <Desafio11PlanningPage selectedCode={selectedCode} selectCity={selectCity} />;
+        return <Desafio11PlanningPage />;
       case "data":
         return <DataPage />;
     }
