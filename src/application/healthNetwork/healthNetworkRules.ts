@@ -264,6 +264,96 @@ export function distanceKm(
   return 6371 * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
 }
 
+export interface DistributionAllocation {
+  hospital: HospitalRegistration;
+  bedType: BedType;
+  distanceKm: number;
+  incomingBeds: number;
+  occupiedBedsBefore: number;
+  occupiedBedsAfter: number;
+  occupancyPercentAfter: number;
+  maxReceivableBeds: number;
+}
+
+/**
+ * Distributes patients greedily by nearest eligible hospital.
+ * Each destination must be Normal before receiving patients and remain
+ * strictly below 85% after allocation. At most three destinations are used.
+ */
+export function distributePatientsAcrossHospitals(input: {
+  alert: HospitalOccupancy;
+  candidates: readonly HospitalOccupancy[];
+  incomingBeds: number;
+  limit?: number;
+}): { allocations: DistributionAllocation[]; unallocatedBeds: number } {
+  validateHospitalRegistration(input.alert.hospital);
+  assertValidDate(input.alert.observedAt, "Data de observação da ocupação de origem");
+  const sourceTotal = input.alert.hospital.beds[input.alert.bedType];
+  const sourceStatus = classifyOccupancy(input.alert.occupiedBeds, sourceTotal);
+  const forecastCritical = input.alert.projectedOccupiedBeds !== undefined &&
+    input.alert.projectedOccupiedBeds / sourceTotal * 100 > CRITICAL_THRESHOLD;
+  if (input.alert.projectedOccupiedBeds !== undefined) {
+    assertNonNegativeInteger(input.alert.projectedOccupiedBeds, "Leitos projetados na origem");
+    if (!input.alert.projectionCalculatedAt) throw new Error("Projeção da origem exige data de cálculo.");
+    assertValidDate(input.alert.projectionCalculatedAt, "Data de cálculo da projeção de origem");
+  }
+  if (sourceStatus !== "critical" && !forecastCritical) {
+    throw new Error("O hospital de origem precisa estar em status Crítico atual ou previsto.");
+  }
+  assertNonNegativeInteger(input.incomingBeds, "Quantidade de pacientes a distribuir");
+  if (input.incomingBeds > input.alert.occupiedBeds) {
+    throw new Error("A quantidade transferida não pode superar os leitos ocupados na origem.");
+  }
+  if (input.incomingBeds === 0) return { allocations: [], unallocatedBeds: 0 };
+  const requestedLimit = input.limit ?? 3;
+  if (!Number.isInteger(requestedLimit) || requestedLimit < 1) {
+    throw new Error("Limite de destinos deve ser um inteiro positivo.");
+  }
+  const limit = Math.min(requestedLimit, 3);
+  const eligible = input.candidates.flatMap((candidate) => {
+    validateHospitalRegistration(candidate.hospital);
+    assertValidDate(candidate.observedAt, "Data de observação da ocupação do destino");
+    if (candidate.bedType !== input.alert.bedType ||
+        candidate.hospital.healthRegionCode !== input.alert.hospital.healthRegionCode ||
+        candidate.hospital.cnesCode === input.alert.hospital.cnesCode) return [];
+    const total = candidate.hospital.beds[candidate.bedType];
+    const status = classifyOccupancy(candidate.occupiedBeds, total);
+    if (status !== "normal") return [];
+    // Largest integer occupancy that remains strictly below 85%.
+    const maxOccupiedAfter = Math.ceil(total * CRITICAL_THRESHOLD / 100) - 1;
+    const maxReceivableBeds = Math.max(0, maxOccupiedAfter - candidate.occupiedBeds);
+    if (maxReceivableBeds === 0) return [];
+    return [{
+      hospital: candidate.hospital,
+      bedType: candidate.bedType,
+      distanceKm: distanceKm(input.alert.hospital, candidate.hospital),
+      occupiedBedsBefore: candidate.occupiedBeds,
+      maxReceivableBeds,
+      totalBeds: total,
+    }];
+  }).sort((a, b) => a.distanceKm - b.distanceKm).slice(0, limit);
+
+  let remaining = input.incomingBeds;
+  const allocations: DistributionAllocation[] = [];
+  for (const candidate of eligible) {
+    if (remaining === 0) break;
+    const incomingBeds = Math.min(remaining, candidate.maxReceivableBeds);
+    const occupiedBedsAfter = candidate.occupiedBedsBefore + incomingBeds;
+    allocations.push({
+      hospital: candidate.hospital,
+      bedType: candidate.bedType,
+      distanceKm: candidate.distanceKm,
+      incomingBeds,
+      occupiedBedsBefore: candidate.occupiedBedsBefore,
+      occupiedBedsAfter,
+      occupancyPercentAfter: occupiedBedsAfter / candidate.totalBeds * 100,
+      maxReceivableBeds: candidate.maxReceivableBeds,
+    });
+    remaining -= incomingBeds;
+  }
+  return { allocations, unallocatedBeds: remaining };
+}
+
 /** Same health region and bed type; current status Normal; projected occupancy strictly below 85%. */
 export function suggestHospitalDestinations(input: {
   alert: HospitalOccupancy;
