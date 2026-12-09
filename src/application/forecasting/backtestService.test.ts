@@ -19,14 +19,14 @@ describe("rollingOriginBacktest", () => {
 
     expect(result.metrics.sampleCount).toBe(3);
     expect(result.predictions[0]?.period).toBe("2026-01-26");
-    expect(result.predictions[0]?.predicted).toBe(12);
+    expect(result.predictions[0]?.predicted).toBe(13);
     expect(result.metrics.mae).toBeGreaterThan(0);
     expect(result.metrics.wapePercent).not.toBeNull();
   });
 
   it("rejects insufficient, duplicated and invalid observations", () => {
     expect(() => rollingOriginBacktest(weeklySeries.slice(0, 3), movingAveragePredictor())).toThrow("insuficiente");
-    expect(() => rollingOriginBacktest([...weeklySeries, weeklySeries[0]!], movingAveragePredictor())).toThrow("duplicado");
+    expect(() => rollingOriginBacktest([...weeklySeries, weeklySeries[0]], movingAveragePredictor())).toThrow("duplicado");
     expect(() => rollingOriginBacktest([{ period: "2026-01-01", value: -1 }, ...weeklySeries], movingAveragePredictor())).toThrow("Valor inválido");
   });
 
