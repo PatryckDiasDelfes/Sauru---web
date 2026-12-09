@@ -27,3 +27,28 @@ competência de junho de 2026. Um traço indica ausência de registro.
 Para regenerar o asset, execute `python3 tool/importar_desafio.py "/caminho/desafio.zip"`
 com o ZIP remontado. O importador usa as tabelas municipais e agregadas.
 As telas de cenário e previsão continuam demonstrativas.
+
+### Base integral e restauração local
+
+A branch versiona o catálogo das 23 fontes e os indicadores usados no painel.
+O ZIP integral fica em `data/desafio11.zip` no ambiente local. Ele é ignorado
+pelo Git e não é empacotado no aplicativo web. Contém inclusive os registros
+individuais de internações e SRAG.
+
+Com os volumes originais na mesma pasta, a base pode ser reproduzida com:
+
+```sh
+mkdir -p data
+python3 tool/remontar_desafio.py "/caminho/Nova pasta.zip" data/desafio11.zip
+python3 tool/base_local.py validar
+```
+
+O catálogo informa nome, número de registros, colunas e CRC de cada fonte.
+A malha geográfica é contada por feição. Para regenerar o catálogo a partir
+de uma nova versão do ZIP, rode `python3 tool/base_local.py catalogar`.
+
+Exporte qualquer tabela preservando os campos originais, ou filtre por igualdade:
+
+```sh
+python3 tool/base_local.py exportar populacao.csv --coluna cod_ibge6 --valor 420930
+```

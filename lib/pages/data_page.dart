@@ -16,7 +16,12 @@ class DataPage extends StatefulWidget {
 class _DataPageState extends State<DataPage> {
   late final _data = rootBundle
       .loadString('assets/desafio11.json')
-      .then((source) => jsonDecode(source) as Map<String, dynamic>);
+      .then((source) async {
+        final data = jsonDecode(source) as Map<String, dynamic>;
+        final catalog = await rootBundle.loadString('assets/catalogo_desafio11.json');
+        data['sources'] = jsonDecode(catalog);
+        return data;
+      });
   String? _selectedCode;
 
   @override
@@ -40,6 +45,7 @@ class _DataPageState extends State<DataPage> {
         final admissions = Map<String, int>.from(selected['admissions'] as Map);
         final months = admissions.keys.toList()..sort();
         final reference = data['lastMonth'] as String;
+        final sources = (data['sources'] as List).cast<Map<String, dynamic>>();
 
         return Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -91,6 +97,21 @@ class _DataPageState extends State<DataPage> {
                   ),
               ],
             )),
+            const SizedBox(height: 16),
+            Panel(
+              child: ExpansionTile(
+                title: Text('Catálogo da base local · ${sources.length} fontes'),
+                subtitle: const Text('Registros e campos do kit original'),
+                children: [
+                  for (final source in sources)
+                    ListTile(
+                      title: Text(source['file'] as String),
+                      subtitle: Text((source['columns'] as List).join(', ')),
+                      trailing: Text(_format(source['records'] as int)),
+                    ),
+                ],
+              ),
+            ),
           ],
         );
       },
