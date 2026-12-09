@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import type { ReactNode } from "react";
 import stateBoundaries from "../data/ibge/states.json";
 import { Icon } from "../components/Icon";
@@ -265,216 +265,247 @@ type PlanningDemoHospital = {
   icuOccupied: number;
 };
 
+type PlanningHistoryEntry = {
+  id: string;
+  createdAt: string;
+  bedType: BedType;
+  sourceOccupied: number;
+  incomingBeds: number;
+  allocations: { hospitalName: string; incomingBeds: number; distanceKm: number; occupancyPercentAfter: number }[];
+  unallocatedBeds: number;
+};
+
 const planningDemoHospitals: PlanningDemoHospital[] = [
-  {
-    hospital: {
-      cnesCode: "9990001", municipalityCodeIbge: "4202404", healthRegionCode: "R1",
-      healthRegionName: "Vale do Itajaí", name: "Hospital de origem · cenário A",
-      latitude: -26.9194, longitude: -49.0661,
-      beds: { clinical: 100, adult_icu: 20 },
-    },
-    clinicalOccupied: 90, icuOccupied: 18,
-  },
-  {
-    hospital: {
-      cnesCode: "9990002", municipalityCodeIbge: "4202404", healthRegionCode: "R1",
-      healthRegionName: "Vale do Itajaí", name: "Hospital receptor · cenário B",
-      latitude: -26.9000, longitude: -49.0500,
-      beds: { clinical: 100, adult_icu: 20 },
-    },
-    clinicalOccupied: 50, icuOccupied: 8,
-  },
-  {
-    hospital: {
-      cnesCode: "9990003", municipalityCodeIbge: "4202404", healthRegionCode: "R1",
-      healthRegionName: "Vale do Itajaí", name: "Hospital receptor · cenário C",
-      latitude: -27.0000, longitude: -49.1000,
-      beds: { clinical: 100, adult_icu: 20 },
-    },
-    clinicalOccupied: 70, icuOccupied: 14,
-  },
-  {
-    hospital: {
-      cnesCode: "9990004", municipalityCodeIbge: "4202404", healthRegionCode: "R1",
-      healthRegionName: "Vale do Itajaí", name: "Hospital receptor · cenário D",
-      latitude: -27.0800, longitude: -49.1500,
-      beds: { clinical: 100, adult_icu: 20 },
-    },
-    clinicalOccupied: 75, icuOccupied: 15,
-  },
+  { hospital: { cnesCode: "9990001", municipalityCodeIbge: "4202404", healthRegionCode: "R1", healthRegionName: "Vale do Itajaí", name: "Hospital de origem · cenário A", latitude: -26.9194, longitude: -49.0661, beds: { clinical: 100, adult_icu: 20 } }, clinicalOccupied: 90, icuOccupied: 18 },
+  { hospital: { cnesCode: "9990002", municipalityCodeIbge: "4202404", healthRegionCode: "R1", healthRegionName: "Vale do Itajaí", name: "Hospital receptor · cenário B", latitude: -26.9000, longitude: -49.0500, beds: { clinical: 100, adult_icu: 20 } }, clinicalOccupied: 50, icuOccupied: 8 },
+  { hospital: { cnesCode: "9990003", municipalityCodeIbge: "4202404", healthRegionCode: "R1", healthRegionName: "Vale do Itajaí", name: "Hospital receptor · cenário C", latitude: -27.0000, longitude: -49.1000, beds: { clinical: 100, adult_icu: 20 } }, clinicalOccupied: 70, icuOccupied: 14 },
+  { hospital: { cnesCode: "9990004", municipalityCodeIbge: "4202404", healthRegionCode: "R1", healthRegionName: "Vale do Itajaí", name: "Hospital receptor · cenário D", latitude: -27.0800, longitude: -49.1500, beds: { clinical: 100, adult_icu: 20 } }, clinicalOccupied: 65, icuOccupied: 13 },
 ];
 
-function occupancyStatusLabel(status: "normal" | "attention" | "critical") {
-  if (status === "normal") return "Normal";
-  if (status === "attention") return "Atenção";
-  return "Crítico";
+function occupancyTone(status: "normal" | "attention" | "critical" | null) {
+  if (status === "normal") return { color: "#24734a", background: "#e8f5ec", border: "#b9dfc6", label: "Normal" };
+  if (status === "attention") return { color: "#946200", background: "#fff5d9", border: "#f0d98d", label: "Atenção" };
+  if (status === "critical") return { color: "#b42318", background: "#fff0ee", border: "#f2c2bd", label: "Crítico" };
+  return { color: "#68736c", background: "#f2f3f1", border: "#d9ddda", label: "Inválido" };
 }
+
+function OccupancyVisual({ occupied, total, compact = false }: { occupied: number; total: number; compact?: boolean }) {
+  const valid = Number.isInteger(occupied) && occupied >= 0 && occupied <= total && total > 0;
+  const status = valid ? classifyOccupancy(occupied, total) : null;
+  const tone = occupancyTone(status);
+  const percent = valid ? occupancyPercent(occupied, total) : 0;
+  return <div style={{ minWidth: compact ? 90 : 130 }}>
+    <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, marginBottom: 7 }}>
+      <strong style={{ color: tone.color, fontSize: compact ? 12 : 14 }}>{valid ? percent.toFixed(1).replace(".", ",") + "%" : "—"}</strong>
+      <span style={{ display: "inline-flex", alignItems: "center", gap: 5, borderRadius: 999, padding: "4px 8px", background: tone.background, border: "1px solid " + tone.border, color: tone.color, fontSize: 10, fontWeight: 700 }}>
+        <span style={{ width: 6, height: 6, borderRadius: "50%", background: tone.color }} />{tone.label}
+      </span>
+    </div>
+    <div role="meter" aria-label="Ocupação de leitos" aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent} style={{ height: 8, borderRadius: 99, background: "linear-gradient(to right, #e8f5ec 0%, #e8f5ec 75%, #fff5d9 75%, #fff5d9 85%, #fff0ee 85%)", overflow: "hidden" }}>
+      <div style={{ width: Math.min(100, percent) + "%", height: "100%", borderRadius: 99, background: tone.color, transition: "width .2s ease" }} />
+    </div>
+    {!compact && <div style={{ display: "flex", justifyContent: "space-between", color: "#89918a", fontSize: 9, marginTop: 4 }}><span>0%</span><span>75%</span><span>85%</span><span>100%</span></div>}
+  </div>;
+}
+
+function buildDemoOccupancy(demo: PlanningDemoHospital, bedType: BedType, occupiedBeds: number): HospitalOccupancy {
+  return { hospital: demo.hospital, bedType, occupiedBeds, observedAt: "2026-12-09T12:00:00-03:00" };
+}
+
+function DistributionMap({ allocations }: { allocations: ReturnType<typeof distributePatientsAcrossHospitals>["allocations"] }) {
+  const places = [planningDemoHospitals[0], ...allocations.map((allocation) => planningDemoHospitals.find((item) => item.hospital.cnesCode === allocation.hospital.cnesCode)).filter((item): item is PlanningDemoHospital => Boolean(item))];
+  const longitudes = places.map((item) => item.hospital.longitude);
+  const latitudes = places.map((item) => item.hospital.latitude);
+  const minLon = Math.min(...longitudes) - .015, maxLon = Math.max(...longitudes) + .015;
+  const minLat = Math.min(...latitudes) - .015, maxLat = Math.max(...latitudes) + .015;
+  const point = (hospital: HospitalRegistration) => ({ x: 38 + (hospital.longitude - minLon) / Math.max(.001, maxLon - minLon) * 524, y: 28 + (maxLat - hospital.latitude) / Math.max(.001, maxLat - minLat) * 250 });
+  const origin = point(planningDemoHospitals[0].hospital);
+  return <div style={{ border: "1px solid #e5e9e4", borderRadius: 14, background: "radial-gradient(#dce3dc 1px, transparent 1px) #f8faf7", backgroundSize: "18px 18px", padding: 10 }}>
+    <svg viewBox="0 0 600 320" role="img" aria-label="Mapa esquemático dos hospitais envolvidos na simulação" style={{ width: "100%", display: "block", minHeight: 230 }}>
+      {allocations.map((allocation) => {
+        const destination = planningDemoHospitals.find((item) => item.hospital.cnesCode === allocation.hospital.cnesCode);
+        if (!destination) return null;
+        const target = point(destination.hospital);
+        return <g key={allocation.hospital.cnesCode}>
+          <line x1={origin.x} y1={origin.y} x2={target.x} y2={target.y} stroke="#6f927c" strokeWidth="2.5" strokeDasharray="7 5" />
+          <text x={(origin.x + target.x) / 2} y={(origin.y + target.y) / 2 - 8} fill="#53675a" fontSize="11" textAnchor="middle">{allocation.distanceKm.toFixed(1)} km</text>
+          <circle cx={target.x} cy={target.y} r="14" fill="#24734a" stroke="white" strokeWidth="3" />
+          <text x={target.x} y={target.y + 4} textAnchor="middle" fill="white" fontSize="10" fontWeight="700">{allocation.incomingBeds}</text>
+          <text x={target.x} y={target.y + 30} textAnchor="middle" fill="#34483a" fontSize="11">{destination.hospital.name.replace("Hospital receptor · ", "")}</text>
+        </g>;
+      })}
+      <circle cx={origin.x} cy={origin.y} r="16" fill="#b42318" stroke="white" strokeWidth="3" />
+      <text x={origin.x} y={origin.y + 4} textAnchor="middle" fill="white" fontSize="11" fontWeight="700">O</text>
+      <text x={origin.x} y={origin.y - 25} textAnchor="middle" fill="#8f251d" fontSize="12" fontWeight="700">Origem</text>
+    </svg>
+    <div style={{ display: "flex", flexWrap: "wrap", gap: 14, fontSize: 11, color: "#68736c", padding: "0 8px 6px" }}><span><b style={{ color: "#b42318" }}>●</b> Origem</span><span><b style={{ color: "#24734a" }}>●</b> Destinos selecionados</span><span>Linha tracejada: distância em linha reta</span></div>
+  </div>;
+}
+
+const PLANNING_HISTORY_KEY = "sauru.planning.simulation-history.v1";
 
 export function Desafio11PlanningPage() {
   const [bedType, setBedType] = useState<BedType>("clinical");
-  const [incomingBeds, setIncomingBeds] = useState(10);
+  const [incomingBeds, setIncomingBeds] = useState(20);
   const [sourceOccupied, setSourceOccupied] = useState(90);
-  const [candidateOccupancies, setCandidateOccupancies] = useState([50, 70, 75]);
-  const [suggestions, setSuggestions] = useState<ReturnType<typeof suggestHospitalDestinations> | null>(null);
+  const [candidateOccupancies, setCandidateOccupancies] = useState([50, 70, 65]);
+  const [distribution, setDistribution] = useState<ReturnType<typeof distributePatientsAcrossHospitals> | null>(null);
   const [error, setError] = useState("");
-  const [appliedDestination, setAppliedDestination] = useState<string | null>(null);
-  const [appliedSourceOccupied, setAppliedSourceOccupied] = useState<number | null>(null);
-  const [appliedDestinationOccupied, setAppliedDestinationOccupied] = useState<number | null>(null);
+  const [history, setHistory] = useState<PlanningHistoryEntry[]>(() => {
+    try { const stored = localStorage.getItem(PLANNING_HISTORY_KEY); return stored ? (JSON.parse(stored) as PlanningHistoryEntry[]).slice(0, 10) : []; }
+    catch { return []; }
+  });
+
+  useEffect(() => {
+    try { localStorage.setItem(PLANNING_HISTORY_KEY, JSON.stringify(history)); } catch { /* Storage may be unavailable. */ }
+  }, [history]);
 
   const source = planningDemoHospitals[0];
   const totalBeds = source.hospital.beds[bedType];
-  const effectiveSourceOccupied = appliedSourceOccupied ?? sourceOccupied;
-  const sourceOccupancyValid = Number.isInteger(effectiveSourceOccupied) && effectiveSourceOccupied >= 0 && effectiveSourceOccupied <= totalBeds && totalBeds > 0;
-  const effectiveSourceStatus = sourceOccupancyValid ? classifyOccupancy(effectiveSourceOccupied, totalBeds) : null;
-  const observedAt = "2026-12-09T12:00:00-03:00";
+  const sourceStatus = Number.isInteger(sourceOccupied) && sourceOccupied >= 0 && sourceOccupied <= totalBeds ? classifyOccupancy(sourceOccupied, totalBeds) : null;
   const bedTypeLabel = bedType === "clinical" ? "Leitos clínicos" : "UTI adulto";
-
-  const buildOccupancy = (demo: PlanningDemoHospital, occupied: number): HospitalOccupancy => ({
-    hospital: demo.hospital,
-    bedType,
-    occupiedBeds: occupied,
-    observedAt,
-  });
+  const candidates = planningDemoHospitals.slice(1).map((demo, index) => buildDemoOccupancy(demo, bedType, candidateOccupancies[index]));
+  const origin = buildDemoOccupancy(source, bedType, sourceOccupied);
+  const calculateDistribution = (quantity: number) => distributePatientsAcrossHospitals({ alert: origin, candidates, incomingBeds: quantity, limit: 3 });
 
   const runSimulation = () => {
     setError("");
-    setAppliedDestination(null);
-    setAppliedSourceOccupied(null);
-    setAppliedDestinationOccupied(null);
+    setDistribution(null);
     try {
-      const origin = buildOccupancy(source, sourceOccupied);
-      const candidates = planningDemoHospitals.slice(1).map((demo, index) =>
-        buildOccupancy(demo, candidateOccupancies[index]),
-      );
-      const result = suggestHospitalDestinations({ alert: origin, candidates, incomingBeds });
-      setSuggestions(result);
-      if (result.length === 0) setError("Nenhum hospital atende simultaneamente aos critérios RN-07 e RN-08 para esta quantidade.");
+      if (!Number.isInteger(incomingBeds) || incomingBeds < 1) throw new Error("Informe uma quantidade inteira de pacientes maior que zero.");
+      const result = calculateDistribution(incomingBeds);
+      setDistribution(result);
+      const entry: PlanningHistoryEntry = {
+        id: String(Date.now()), createdAt: new Date().toISOString(), bedType, sourceOccupied, incomingBeds,
+        allocations: result.allocations.map((item) => ({ hospitalName: item.hospital.name, incomingBeds: item.incomingBeds, distanceKm: item.distanceKm, occupancyPercentAfter: item.occupancyPercentAfter })),
+        unallocatedBeds: result.unallocatedBeds,
+      };
+      setHistory((current) => [entry, ...current].slice(0, 10));
+      if (result.unallocatedBeds > 0) setError(result.unallocatedBeds + " paciente(s) não puderam ser distribuídos sem violar os critérios de capacidade.");
+      else if (result.allocations.length === 0) setError("Nenhum hospital elegível foi encontrado para este cenário.");
     } catch (cause) {
-      setSuggestions(null);
-      setError(cause instanceof Error ? cause.message : "Não foi possível calcular a simulação.");
+      setError(cause instanceof Error ? cause.message : "Não foi possível calcular a distribuição.");
     }
   };
 
-  const applyDemoTransfer = (cnesCode: string) => {
-    const destination = suggestions?.find((item) => item.hospital.cnesCode === cnesCode);
-    if (!destination) return;
-    setAppliedDestination(cnesCode);
-    setAppliedSourceOccupied(sourceOccupied - incomingBeds);
-    setAppliedDestinationOccupied(destination.occupiedBedsAfter);
+  const resetSimulation = () => {
+    setBedType("clinical"); setSourceOccupied(90); setCandidateOccupancies([50, 70, 65]); setIncomingBeds(20); setDistribution(null); setError("");
   };
 
-  const resetSimulation = () => {
-    setSourceOccupied(bedType === "clinical" ? 90 : 18);
-    setCandidateOccupancies(bedType === "clinical" ? [50, 70, 75] : [8, 14, 15]);
-    setIncomingBeds(10);
-    setSuggestions(null);
-    setError("");
-    setAppliedDestination(null);
-    setAppliedSourceOccupied(null);
-    setAppliedDestinationOccupied(null);
+  const exportCsv = () => {
+    if (!distribution) return;
+    const rows = [
+      ["Hospital", "Tipo de leito", "Pacientes recebidos", "Distância em km", "Ocupação antes", "Ocupação depois", "Status após"],
+      ...distribution.allocations.map((item) => [item.hospital.name, bedTypeLabel, String(item.incomingBeds), item.distanceKm.toFixed(2).replace(".", ","), String(item.occupiedBedsBefore), item.occupancyPercentAfter.toFixed(2).replace(".", ",") + "%", "Normal"]),
+      ["Pacientes não distribuídos", bedTypeLabel, String(distribution.unallocatedBeds), "", "", "", ""],
+    ];
+    const csv = rows.map((row) => row.map((cell) => '"' + String(cell).replace(/"/g, '""') + '"').join(";")).join("\r\n");
+    const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
+    const anchor = document.createElement("a"); anchor.href = url; anchor.download = "sauru-planejamento-realocacao.csv"; anchor.click(); URL.revokeObjectURL(url);
   };
+
+  const scenarioComparisons = [10, 20, 30].map((quantity) => {
+    try { return { quantity, result: calculateDistribution(Math.min(quantity, sourceOccupied)) }; }
+    catch { return { quantity, result: null }; }
+  });
 
   return <>
-    <SectionHeading eyebrow="PLANEJAMENTO DA REDE" title="Realocação de leitos" description="Simule a transferência entre hospitais da mesma região, com validação automática de capacidade, criticidade e distância." />
-    <Note><strong>Modo demonstrativo.</strong> Os hospitais, códigos CNES, ocupações e capacidades desta tela são fictícios e servem apenas para testar as regras. A simulação não consulta disponibilidade em tempo real, não substitui regulação e não registra uma transferência real.</Note>
+    <SectionHeading eyebrow="PLANEJAMENTO DA REDE" title="Realocação de leitos" description="Planeje cenários de transferência, distribua pacientes entre hospitais elegíveis e compare o impacto na capacidade da rede." action={<div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}><button className="outline-btn" onClick={() => window.print()}>Imprimir / PDF</button><button className="outline-btn" onClick={resetSimulation}>Restaurar</button></div>} />
+    <Note><strong>Modo demonstrativo.</strong> Hospitais, CNES, capacidades, ocupações e coordenadas são fictícios. O histórico fica salvo somente neste navegador. Nenhuma simulação consulta disponibilidade real, substitui regulação ou autoriza transferências.</Note>
 
     <section className="metric-grid">
+      <Metric label="Hospitais no cenário" value="4" note="1 origem e 3 candidatos" />
       <Metric label="Tipos de leito" value="2" note="Clínico e UTI adulto" />
-      <Metric label="Status normal" value="< 75%" note="Ocupação atual" />
-      <Metric label="Status atenção" value="75–85%" note="Inclui 75% e 85%" />
-      <Metric label="Status crítico" value="> 85%" note="Gera alerta" />
+      <Metric label="Limite de recebimento" value="< 85%" note="Obrigatório após alocação" />
+      <Metric label="Destinos por cenário" value="Até 3" note="Mais próximos elegíveis" />
     </section>
 
     <section className="panel" style={{ padding: 22, marginBottom: 20 }}>
-      <div className="panel-head">
-        <div><h2>Configurar cenário de transferência</h2><p>Altere o tipo de leito, a ocupação e a quantidade de pacientes para recalcular os destinos.</p></div>
-        <span className="eyebrow">SIMULAÇÃO</span>
-      </div>
+      <div className="panel-head"><div><h2>Configurar cenário de transferência</h2><p>Os resultados e indicadores são recalculados conforme os parâmetros escolhidos.</p></div><span className="eyebrow">SIMULAÇÃO</span></div>
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: 14, marginTop: 18 }}>
         <label style={{ display: "grid", gap: 9, padding: 16, border: "1px solid #e4e8e2", borderRadius: 14, background: "#fbfcfa" }}>
-          <span style={{ color: "#58645c", fontSize: 12, fontWeight: 700, letterSpacing: ".04em", textTransform: "uppercase" }}>Tipo de leito</span>
-          <select value={bedType} onChange={(event) => { setBedType(event.target.value as BedType); setSuggestions(null); setError(""); setAppliedDestination(null); setAppliedSourceOccupied(null); setAppliedDestinationOccupied(null); setSourceOccupied(event.target.value === "clinical" ? 90 : 18); setCandidateOccupancies(event.target.value === "clinical" ? [50, 70, 75] : [8, 14, 15]); }} style={{ width: "100%", minHeight: 44, border: "1px solid #d9dfd8", borderRadius: 9, padding: "0 12px", background: "#fff", color: "#203d30", fontWeight: 600 }}><option value="clinical">Leitos clínicos</option><option value="adult_icu">UTI adulto</option></select>
+          <span style={{ color: "#58645c", fontSize: 12, fontWeight: 700, textTransform: "uppercase" }}>Tipo de leito</span>
+          <select value={bedType} onChange={(event) => { const next = event.target.value as BedType; setBedType(next); setSourceOccupied(next === "clinical" ? 90 : 18); setCandidateOccupancies(next === "clinical" ? [50, 70, 65] : [8, 14, 13]); setDistribution(null); setError(""); }} style={{ width: "100%", minHeight: 44, border: "1px solid #d9dfd8", borderRadius: 9, padding: "0 12px", background: "#fff", color: "#203d30", fontWeight: 600 }}><option value="clinical">Leitos clínicos</option><option value="adult_icu">UTI adulto</option></select>
         </label>
         <div style={{ display: "grid", gap: 9, padding: 16, border: "1px solid #e4e8e2", borderRadius: 14, background: "#fbfcfa" }}>
-          <span style={{ color: "#58645c", fontSize: 12, fontWeight: 700, letterSpacing: ".04em", textTransform: "uppercase" }}>Pacientes a transferir</span>
+          <span style={{ color: "#58645c", fontSize: 12, fontWeight: 700, textTransform: "uppercase" }}>Pacientes a transferir</span>
           <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-            <button type="button" aria-label="Diminuir pacientes" className="outline-btn" disabled={incomingBeds <= 1} onClick={() => { setIncomingBeds((value) => Math.max(1, value - 1)); setSuggestions(null); }} style={{ width: 42, height: 42, padding: 0, fontSize: 20 }}>−</button>
-            <input aria-label="Pacientes a transferir" type="number" min="1" max={Math.max(1, sourceOccupied)} step="1" value={incomingBeds} onChange={(event) => { setIncomingBeds(Number(event.target.value)); setSuggestions(null); }} style={{ width: "100%", minWidth: 0, height: 48, border: "1px solid #d9dfd8", borderRadius: 10, background: "#fff", color: "#203d30", fontSize: 24, fontWeight: 750, textAlign: "center" }} />
-            <button type="button" aria-label="Aumentar pacientes" className="outline-btn" disabled={incomingBeds >= sourceOccupied} onClick={() => { setIncomingBeds((value) => Math.min(sourceOccupied, value + 1)); setSuggestions(null); }} style={{ width: 42, height: 42, padding: 0, fontSize: 20 }}>+</button>
+            <button type="button" aria-label="Diminuir pacientes" className="outline-btn" disabled={incomingBeds <= 1} onClick={() => { setIncomingBeds((value) => Math.max(1, value - 1)); setDistribution(null); }} style={{ width: 42, height: 42, padding: 0, fontSize: 20 }}>−</button>
+            <input aria-label="Pacientes a transferir" type="number" min="1" max={sourceOccupied} step="1" value={incomingBeds} onChange={(event) => { setIncomingBeds(Number(event.target.value)); setDistribution(null); }} style={{ width: "100%", minWidth: 0, height: 48, border: "1px solid #d9dfd8", borderRadius: 10, background: "#fff", color: "#203d30", fontSize: 24, fontWeight: 750, textAlign: "center" }} />
+            <button type="button" aria-label="Aumentar pacientes" className="outline-btn" disabled={incomingBeds >= sourceOccupied} onClick={() => { setIncomingBeds((value) => Math.min(sourceOccupied, value + 1)); setDistribution(null); }} style={{ width: 42, height: 42, padding: 0, fontSize: 20 }}>+</button>
           </div>
-          <span style={{ color: "#68736c", fontSize: 12 }}>Quantidade de pacientes que sairão da origem.</span>
+          <span style={{ color: "#68736c", fontSize: 12 }}>Pacientes que sairão do hospital de origem.</span>
         </div>
-        <div style={{ display: "grid", gap: 9, padding: 16, border: "1px solid " + (effectiveSourceStatus ? occupancyTone(effectiveSourceStatus).border : "#e4e8e2"), borderRadius: 14, background: effectiveSourceStatus ? occupancyTone(effectiveSourceStatus).background : "#fbfcfa" }}>
-          <span style={{ color: "#58645c", fontSize: 12, fontWeight: 700, letterSpacing: ".04em", textTransform: "uppercase" }}>Ocupação na origem</span>
+        <div style={{ display: "grid", gap: 9, padding: 16, border: "1px solid " + (sourceStatus ? occupancyTone(sourceStatus).border : "#e4e8e2"), borderRadius: 14, background: sourceStatus ? occupancyTone(sourceStatus).background : "#fbfcfa" }}>
+          <span style={{ color: "#58645c", fontSize: 12, fontWeight: 700, textTransform: "uppercase" }}>Ocupação na origem</span>
           <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-            <input aria-label={"Leitos ocupados na origem de " + totalBeds + " leitos"} type="number" min="0" max={totalBeds} step="1" value={sourceOccupied} onChange={(event) => { setSourceOccupied(Number(event.target.value)); setSuggestions(null); setAppliedDestination(null); setAppliedSourceOccupied(null); }} style={{ width: 104, height: 46, border: "1px solid " + (effectiveSourceStatus ? occupancyTone(effectiveSourceStatus).border : "#d9dfd8"), borderRadius: 9, padding: "0 10px", background: "#fff", color: "#203d30", fontSize: 20, fontWeight: 750, textAlign: "center" }} />
+            <input aria-label={"Leitos ocupados na origem de " + totalBeds + " leitos"} type="number" min="0" max={totalBeds} step="1" value={sourceOccupied} onChange={(event) => { setSourceOccupied(Number(event.target.value)); setDistribution(null); }} style={{ width: 104, height: 46, border: "1px solid " + (sourceStatus ? occupancyTone(sourceStatus).border : "#d9dfd8"), borderRadius: 9, padding: "0 10px", background: "#fff", color: "#203d30", fontSize: 20, fontWeight: 750, textAlign: "center" }} />
             <span style={{ color: "#68736c", fontSize: 13 }}>de {totalBeds} leitos</span>
           </div>
           <OccupancyVisual occupied={sourceOccupied} total={totalBeds} />
         </div>
       </div>
-      <div style={{ marginTop: 22 }}>
-        <h3 style={{ marginBottom: 10 }}>Hospitais candidatos · mesma região de saúde</h3>
-        <div className="data-table">
-          <div className="table-head"><span>HOSPITAL</span><span>OCUPADOS</span><span>CAPACIDADE</span><span>STATUS</span></div>
+
+      <div style={{ marginTop: 24 }}>
+        <div className="panel-head" style={{ padding: 0, marginBottom: 10 }}><div><h2>Hospitais candidatos</h2><p>Edite a ocupação para recalcular a capacidade residual.</p></div></div>
+        <div style={{ display: "grid", gap: 10 }}>
           {planningDemoHospitals.slice(1).map((demo, index) => {
-            const total = demo.hospital.beds[bedType];
-            const occupied = candidateOccupancies[index];
-            const status = Number.isInteger(occupied) && occupied >= 0 && occupied <= total && total > 0 ? classifyOccupancy(occupied, total) : null;
-            return <div className="table-row" key={demo.hospital.cnesCode}>
-              <span data-label="Hospital"><b>{demo.hospital.name}</b><small>CNES demonstrativo · {demo.hospital.cnesCode}</small></span>
-              <span data-label="Leitos ocupados"><div style={{ display: "grid", gap: 6, minWidth: 100 }}><input aria-label={"Leitos ocupados em " + demo.hospital.name} type="number" min="0" max={total} value={occupied} onChange={(event) => { setCandidateOccupancies((current) => current.map((value, itemIndex) => itemIndex === index ? Number(event.target.value) : value)); setSuggestions(null); setAppliedDestination(null); }} style={{ width: 88, height: 38, padding: "0 8px", border: "1px solid " + (status ? occupancyTone(status).border : "#d9ddda"), borderRadius: 8, background: "#fff", color: "#203d30", fontWeight: 700 }} /><small style={{ color: "#68736c" }}>de {total} leitos</small></div></span>
-              <span data-label="Capacidade">{total}</span>
-              <span data-label="Status"><OccupancyVisual occupied={occupied} total={total} /></span>
+            const total = demo.hospital.beds[bedType], occupied = candidateOccupancies[index];
+            const valid = Number.isInteger(occupied) && occupied >= 0 && occupied <= total;
+            const status = valid ? classifyOccupancy(occupied, total) : null;
+            const maxReceivable = status === "normal" ? Math.max(0, Math.ceil(total * .85) - 1 - occupied) : 0;
+            return <div key={demo.hospital.cnesCode} style={{ display: "grid", gridTemplateColumns: "minmax(150px,1.2fr) minmax(110px,.6fr) minmax(150px,1fr) minmax(110px,.7fr)", gap: 14, alignItems: "center", padding: 14, border: "1px solid #e8ebe6", borderRadius: 12, background: "#fff" }}>
+              <div><b style={{ color: "#263c30", fontSize: 13 }}>{demo.hospital.name}</b><small style={{ display: "block", color: "#879087", marginTop: 4 }}>CNES demonstrativo · {demo.hospital.cnesCode}</small></div>
+              <label style={{ display: "grid", gap: 5, color: "#68736c", fontSize: 11 }}>Leitos ocupados<input aria-label={"Leitos ocupados em " + demo.hospital.name} type="number" min="0" max={total} value={occupied} onChange={(event) => { setCandidateOccupancies((current) => current.map((value, itemIndex) => itemIndex === index ? Number(event.target.value) : value)); setDistribution(null); }} style={{ width: 88, height: 38, padding: "0 8px", border: "1px solid " + (status ? occupancyTone(status).border : "#d9ddda"), borderRadius: 8, background: "#fff", color: "#203d30", fontWeight: 700 }} /></label>
+              <OccupancyVisual occupied={occupied} total={total} compact />
+              <div style={{ textAlign: "right" }}><small style={{ display: "block", color: "#89918a", fontSize: 10 }}>Pode receber até</small><b style={{ color: maxReceivable > 0 ? "#24734a" : "#b42318", fontSize: 18 }}>{maxReceivable}</b><small style={{ display: "block", color: "#89918a", fontSize: 10 }}>pacientes</small></div>
             </div>;
           })}
         </div>
       </div>
-      <div style={{ display: "flex", flexWrap: "wrap", gap: 10, marginTop: 20 }}>
-        <button className="primary-btn" onClick={runSimulation}>Calcular destinos elegíveis <Icon name="arrow" /></button>
-        <button className="outline-btn" onClick={resetSimulation}>Restaurar cenário</button>
-      </div>
+      <div style={{ display: "flex", flexWrap: "wrap", gap: 10, marginTop: 20 }}><button className="primary-btn" onClick={runSimulation}>Calcular distribuição <Icon name="arrow" /></button><button className="outline-btn" onClick={resetSimulation}>Restaurar cenário</button></div>
       {error && <div role="alert" className="demo-note" style={{ marginTop: 16 }}><Icon name="info" /><span>{error}</span></div>}
     </section>
 
-    <section className="dashboard-grid">
-      <article className="panel risk-panel">
-        <div className="panel-head"><div><h2>Hospital de origem</h2><p>Alerta e capacidade atual</p></div><span className="eyebrow">{effectiveSourceStatus ? occupancyStatusLabel(effectiveSourceStatus) : "Valor inválido"}</span></div>
-        <div style={{ padding: 20 }}>
-          <h3>{source.hospital.name}</h3>
-          <p style={{ color: "#68736c" }}>{bedTypeLabel} · Região de Saúde {source.hospital.healthRegionName}</p>
-          <div className="metric-value">{sourceOccupancyValid ? occupancyPercent(effectiveSourceOccupied, totalBeds).toFixed(1).replace(".", ",") + "%" : "—"}</div>
-          <p>{effectiveSourceOccupied} de {totalBeds} leitos ocupados</p>
-          <p style={{ color: "#68736c", fontSize: 12 }}>Ocupação observada demonstrativa · 09/12/2026</p>
-          {appliedDestination && <p role="status" style={{ color: "#315845", fontWeight: 600 }}>Cenário atualizado: {incomingBeds} pacientes simulados como transferidos.</p>}
-        </div>
-      </article>
-      <article className="panel risk-panel">
-        <div className="panel-head"><div><h2>Regras aplicadas</h2><p>Validação automática RN-03 a RN-08</p></div></div>
-        <div style={{ padding: 20, lineHeight: 1.7, color: "#68736c" }}>
-          <p>1. A origem precisa estar Crítica (&gt; 85%) antes da transferência.</p>
-          <p>2. O destino precisa estar Normal (&lt; 75%) antes de receber pacientes.</p>
-          <p>3. Região de saúde e tipo de leito devem ser iguais.</p>
-          <p>4. A ocupação resultante deve permanecer estritamente abaixo de 85%.</p>
-          <p>5. São exibidos no máximo três destinos, ordenados por distância em linha reta.</p>
-        </div>
-      </article>
+    <section className="panel" style={{ padding: 22, marginBottom: 20 }}>
+      <div className="panel-head"><div><h2>Comparação de cenários</h2><p>Compare volumes diferentes com os parâmetros atuais.</p></div></div>
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(190px, 1fr))", gap: 12, marginTop: 12 }}>
+        {scenarioComparisons.map(({ quantity, result }) => <article key={quantity} style={{ padding: 16, border: "1px solid #e5e9e4", borderRadius: 12, background: "#fbfcfa" }}>
+          <small style={{ color: "#7c877e", fontWeight: 700 }}>CENÁRIO · {quantity} PACIENTES</small>
+          {result ? <><div style={{ fontSize: 25, fontWeight: 800, color: result.unallocatedBeds === 0 ? "#24734a" : "#b42318", margin: "8px 0" }}>{quantity - result.unallocatedBeds}/{quantity}</div><p style={{ color: "#68736c", fontSize: 11 }}>Pacientes distribuídos</p><div style={{ display: "flex", flexWrap: "wrap", gap: 5, marginTop: 10 }}>{result.allocations.map((item) => <span key={item.hospital.cnesCode} style={{ padding: "4px 7px", borderRadius: 6, background: "#e8f5ec", color: "#24734a", fontSize: 10 }}>{item.hospital.name.split("· ")[1]}: {item.incomingBeds}</span>)}</div>{result.unallocatedBeds > 0 && <small style={{ color: "#b42318", display: "block", marginTop: 8 }}>{result.unallocatedBeds} sem destino</small>}</> : <p style={{ color: "#b42318", fontSize: 11, marginTop: 10 }}>Cenário inválido para a ocupação informada.</p>}
+          <button className="outline-btn" style={{ marginTop: 12 }} onClick={() => { setIncomingBeds(quantity); setDistribution(null); setError(""); }}>Usar cenário</button>
+        </article>)}
+      </div>
     </section>
 
-    {suggestions && <section className="panel" style={{ padding: 22, marginTop: 20 }}>
-      <div className="panel-head"><div><h2>Destinos elegíveis</h2><p>{suggestions.length} alternativa(s) aprovada(s) pelos critérios da simulação</p></div></div>
-      {suggestions.length === 0 ? <p>Nenhum destino elegível para os parâmetros informados.</p> : <div className="data-table">
-        <div className="table-head"><span>DESTINO</span><span>DISTÂNCIA</span><span>OCUPAÇÃO APÓS</span><span>AÇÃO</span></div>
-        {suggestions.map((item) => <div className="table-row" key={item.hospital.cnesCode}>
-          <span data-label="Destino"><b>{item.hospital.name}</b><small>CNES demonstrativo · {item.hospital.cnesCode}</small></span>
-          <span data-label="Distância">{item.distanceKm.toFixed(1).replace(".", ",")} km</span>
-          <span data-label="Ocupação após"><b>{item.occupancyPercentAfter.toFixed(1).replace(".", ",")}%</b><small>{item.occupiedBedsAfter}/{item.hospital.beds[bedType]} leitos · Normal</small></span>
-          <span data-label="Ação"><button className="outline-btn" disabled={Boolean(appliedDestination)} onClick={() => applyDemoTransfer(item.hospital.cnesCode)}>{appliedDestination === item.hospital.cnesCode ? "Aplicado à simulação" : "Simular destino"}</button></span>
-        </div>)}
-      </div>}
-      {appliedDestination && <div className="demo-note" role="status" style={{ marginTop: 18 }}><Icon name="check" /><span>Transferência simulada para {suggestions.find((item) => item.hospital.cnesCode === appliedDestination)?.hospital.name}. A ocupação foi recalculada apenas neste cenário local; nenhum dado foi persistido ou enviado à rede hospitalar.</span></div>}
+    {distribution && <section className="scenario-results" style={{ marginBottom: 20 }}>
+      <article className="panel" style={{ padding: 22 }}>
+        <div className="panel-head"><div><h2>Plano de distribuição</h2><p>Alocação pelos hospitais elegíveis mais próximos, respeitando o limite de 85%.</p></div><div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}><button className="outline-btn" onClick={exportCsv}>Exportar CSV</button><button className="outline-btn" onClick={() => window.print()}>Imprimir / PDF</button></div></div>
+        <div className="metric-grid" style={{ marginTop: 14 }}><Metric label="Pacientes solicitados" value={String(incomingBeds)} note="Transferência simulada" /><Metric label="Distribuídos" value={String(incomingBeds - distribution.unallocatedBeds)} note="Entre até 3 destinos" /><Metric label="Sem destino" value={String(distribution.unallocatedBeds)} note="Capacidade insuficiente" /><Metric label="Hospitais receptores" value={String(distribution.allocations.length)} note="Elegíveis por distância" /></div>
+        {distribution.allocations.length > 0 ? <div style={{ display: "grid", gap: 12, marginTop: 18 }}>
+          {distribution.allocations.map((item) => <div key={item.hospital.cnesCode} style={{ display: "grid", gridTemplateColumns: "minmax(160px,1fr) minmax(130px,1fr) minmax(110px,.7fr)", gap: 14, alignItems: "center", padding: 15, border: "1px solid #e4eae4", borderRadius: 12 }}>
+            <div><b>{item.hospital.name}</b><small style={{ display: "block", color: "#89918a", marginTop: 4 }}>{item.distanceKm.toFixed(1).replace(".", ",")} km · {item.incomingBeds} pacientes recebidos</small></div>
+            <div><small style={{ display: "block", color: "#89918a", marginBottom: 5 }}>Ocupação após transferência</small><OccupancyVisual occupied={item.occupiedBedsAfter} total={item.hospital.beds[bedType]} compact /></div>
+            <div style={{ textAlign: "right" }}><small style={{ color: "#89918a" }}>Antes → depois</small><b style={{ display: "block", fontSize: 17 }}>{item.occupiedBedsBefore} → {item.occupiedBedsAfter}</b><small style={{ color: "#24734a" }}>+{item.incomingBeds} leitos</small></div>
+          </div>)}
+        </div> : <div className="demo-note" style={{ marginTop: 16 }}>Nenhum hospital atende aos critérios de elegibilidade.</div>}
+        {distribution.unallocatedBeds > 0 && <div role="alert" style={{ marginTop: 14, padding: 14, borderRadius: 10, background: "#fff0ee", color: "#9d2c22" }}><b>Capacidade insuficiente:</b> {distribution.unallocatedBeds} pacientes não puderam ser distribuídos sem relaxar os critérios.</div>}
+      </article>
+      {distribution.allocations.length > 0 && <article className="panel" style={{ padding: 22 }}><div className="panel-head"><div><h2>Mapa esquemático da distribuição</h2><p>Posições ilustrativas com coordenadas fictícias.</p></div></div><DistributionMap allocations={distribution.allocations} /></article>}
     </section>}
 
-    <div className="data-disclaimer" style={{ marginTop: 20 }}><div><Icon name="info" /></div><span><h3>O que falta para operar com dados reais</h3><p>Integrar cadastro CNES individualizado, região de saúde validada, capacidade por tipo de leito, ocupação hospitalar com data de referência e coordenadas verificadas. A execução de uma transferência real também depende de regulação, compatibilidade clínica, equipe, transporte, aceite do hospital receptor e autorização humana. O botão de simulação não executa essas ações.</p></span></div>
+    <section className="panel" style={{ padding: 22, marginBottom: 20 }}>
+      <div className="panel-head"><div><h2>Histórico de simulações</h2><p>Últimos 10 cenários, salvos localmente neste navegador.</p></div><button className="text-btn" onClick={() => setHistory([])} disabled={history.length === 0}>Limpar histórico</button></div>
+      {history.length === 0 ? <p style={{ color: "#7c877e", padding: 14 }}>Nenhuma simulação salva ainda.</p> : <div style={{ display: "grid", gap: 8, marginTop: 12 }}>
+        {history.map((entry) => <div key={entry.id} style={{ display: "grid", gridTemplateColumns: "1.2fr .8fr .8fr 1fr", gap: 10, alignItems: "center", padding: 12, border: "1px solid #e8ebe6", borderRadius: 10 }}>
+          <div><b style={{ fontSize: 12 }}>{entry.incomingBeds} pacientes · {entry.bedType === "clinical" ? "Clínico" : "UTI adulto"}</b><small style={{ display: "block", color: "#89918a", marginTop: 3 }}>{new Date(entry.createdAt).toLocaleString("pt-BR")}</small></div>
+          <span style={{ fontSize: 11, color: "#68736c" }}>Origem: {entry.sourceOccupied} ocupados</span>
+          <span style={{ fontSize: 11, color: entry.unallocatedBeds ? "#b42318" : "#24734a" }}>{entry.incomingBeds - entry.unallocatedBeds}/{entry.incomingBeds} distribuídos</span>
+          <span style={{ fontSize: 11, color: "#68736c" }}>{entry.allocations.map((item) => item.hospitalName.split("· ")[1] + ": " + item.incomingBeds).join(" · ") || "Sem destinos"}</span>
+        </div>)}
+      </div>}
+    </section>
+
+    <section className="data-disclaimer" style={{ marginTop: 20 }}><div><Icon name="info" /></div><span><h3>Critérios, limitações e uso responsável</h3><p>A distribuição considera hospitais da mesma região, mesmo tipo de leito, status Normal antes de receber pacientes, distância em linha reta e ocupação estritamente abaixo de 85% depois da alocação. O algoritmo prioriza o destino mais próximo e utiliza até três hospitais. Cenários, mapa e histórico são demonstrativos; a execução real depende de cadastro e ocupação validados, compatibilidade clínica, regulação, equipe, transporte, aceite do hospital receptor e autorização humana.</p></span></section>
   </>;
 }
