@@ -1,82 +1,46 @@
 import { useState } from "react";
-import { forecastDemand } from "./application/forecasting/forecastService";
-import {
-  distanceKm,
-  rankAllocationAlternatives,
-  simulateAllocation,
-} from "./application/planning/allocationService";
-import { municipalityRepository } from "./data/repositories/municipalityRepository";
-import type { ForecastHorizonWeeks } from "./domain/models/municipality";
 import { AppShell } from "./layout/AppShell";
 import { nav, type Page } from "./layout/navigation";
-import { OverviewPage } from "./pages/OverviewPage";
-import { MapPage } from "./pages/MapPage";
-import { ForecastPage } from "./pages/ForecastPage";
-import { CityPage } from "./pages/CityPage";
-import { PlanningPage } from "./pages/PlanningPage";
 import { DataPage } from "./pages/DataPage";
+import {
+  Desafio11CityPage,
+  Desafio11CitiesPage,
+  Desafio11ForecastPage,
+  Desafio11MapPage,
+  Desafio11OverviewPage,
+  Desafio11PlanningPage,
+} from "./pages/Desafio11Pages";
+import { getDesafio11Municipalities } from "./data/desafio11/desafio11Repository";
 
-const cities = municipalityRepository.getAll();
+const cities = getDesafio11Municipalities();
+const initialCity = cities.find((city) => city.name === "Blumenau")?.code ?? cities[0].code;
 
 function App() {
   const [page, setPage] = useState<Page>("overview");
-  const [selectedCity, setSelectedCity] = useState("Lages");
-  const [horizon, setHorizon] = useState("12 semanas");
+  const [selectedCode, setSelectedCode] = useState(initialCity);
   const [mobileNav, setMobileNav] = useState(false);
-  const [destination, setDestination] = useState("Florianópolis");
-  const [transfer, setTransfer] = useState(42);
-  const [maxDistanceKm, setMaxDistanceKm] = useState(250);
-  const [respectCapacity, setRespectCapacity] = useState(true);
-  const [keepSafetyReserve, setKeepSafetyReserve] = useState(true);
 
-  const city = municipalityRepository.getByName(selectedCity);
-  const destinationCity = municipalityRepository.getByName(destination);
-  const horizonWeeks: ForecastHorizonWeeks = horizon.startsWith("8")
-    ? 8
-    : horizon.startsWith("24")
-      ? 24
-      : 12;
-  const forecast = forecastDemand(city, horizonWeeks);
-  const constraints = { respectCapacity, keepSafetyReserve, maxDistanceKm };
-  const scenario = simulateAllocation(city, destinationCity, transfer, constraints);
-  const alternatives = rankAllocationAlternatives(city, cities, transfer, constraints);
-  const nearestMunicipalities = cities
-    .filter((candidate) => candidate.name !== city.name)
-    .map((candidate) => ({ municipality: candidate, distance: distanceKm(city, candidate) }))
-    .sort((a, b) => a.distance - b.distance)
-    .slice(0, 3);
-
-  const selectCity = (name: string) => {
-    setSelectedCity(name);
-    if (name === destination) {
-      const replacement = cities.find((candidate) => candidate.name !== name);
-      if (replacement) setDestination(replacement.name);
-    }
+  const selectCity = (code: string) => {
+    if (cities.some((city) => city.code === code)) setSelectedCode(code);
   };
-
-  const openCity = (name: string, target: Page = "cities") => {
-    selectCity(name);
+  const openCity = (code: string, target: "cities" | "map" = "cities") => {
+    selectCity(code);
     setPage(target);
   };
 
   const title = nav.find((item) => item.id === page)?.label;
-  const averagePressure = Math.round(cities.reduce((sum, item) => sum + item.pressure, 0) / cities.length);
-  const averageOccupancy = (cities.reduce((sum, item) => sum + item.occupancy, 0) / cities.length).toFixed(1);
-  const highRiskCount = cities.filter((item) => item.risk === "Crítico" || item.risk === "Alto").length;
-  const projectedRiskCount = cities.filter((item) => forecastDemand(item, 8).firstPressureWeek !== null).length;
-
   const content = (() => {
     switch (page) {
       case "overview":
-        return <OverviewPage averagePressure={averagePressure} averageOccupancy={averageOccupancy} highRiskCount={highRiskCount} projectedRiskCount={projectedRiskCount} selectedCity={selectedCity} openCity={openCity} setPage={setPage} />;
+        return <Desafio11OverviewPage selectedCode={selectedCode} openCity={openCity} setPage={setPage} />;
       case "map":
-        return <MapPage city={city} selectedCity={selectedCity} nearestMunicipalities={nearestMunicipalities} selectCity={selectCity} setPage={setPage} />;
-      case "forecasts":
-        return <ForecastPage forecast={forecast} selectedCity={selectedCity} horizon={horizon} selectCity={selectCity} setHorizon={setHorizon} setPage={setPage} />;
+        return <Desafio11MapPage selectedCode={selectedCode} selectCity={selectCity} openCity={(code) => openCity(code, "cities")} />;
       case "cities":
-        return <CityPage city={city} selectedCity={selectedCity} selectCity={selectCity} setPage={setPage} />;
+        return <Desafio11CitiesPage selectedCode={selectedCode} selectCity={selectCity} openCity={(code) => openCity(code, "cities")} />;
+      case "forecasts":
+        return <Desafio11ForecastPage selectedCode={selectedCode} selectCity={selectCity} />;
       case "planning":
-        return <PlanningPage city={city} destinationCity={destinationCity} selectedCity={selectedCity} destination={destination} transfer={transfer} maxDistanceKm={maxDistanceKm} respectCapacity={respectCapacity} keepSafetyReserve={keepSafetyReserve} scenario={scenario} alternatives={alternatives} selectCity={selectCity} setDestination={setDestination} setTransfer={setTransfer} setMaxDistanceKm={setMaxDistanceKm} setRespectCapacity={setRespectCapacity} setKeepSafetyReserve={setKeepSafetyReserve} />;
+        return <Desafio11PlanningPage selectedCode={selectedCode} selectCity={selectCity} />;
       case "data":
         return <DataPage />;
     }
@@ -87,7 +51,7 @@ function App() {
       page={page}
       title={title}
       mobileNav={mobileNav}
-      alertCount={projectedRiskCount}
+      alertCount={0}
       onNavigate={(nextPage) => { setPage(nextPage); setMobileNav(false); }}
       onToggleMobileNav={() => setMobileNav((current) => !current)}
     >
