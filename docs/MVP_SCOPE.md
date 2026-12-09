@@ -9,7 +9,7 @@
 - Infraestrutura de backtesting temporal e baseline de média móvel, com testes unitários.
 
 ## Depende de dados oficiais e homologação
-- Cadastro geográfico dos 295 municípios integrado à aplicação.
+- Integração do cadastro geográfico dos 295 municípios do IBGE na tela Dados e Indicadores (consulta oficial em tempo de execução). A dimensão ainda não alimenta filtros e mapas do dashboard.
 - Séries históricas de dengue do SINAN/DATASUS por município e semana epidemiológica.
 - Dados CNES de estabelecimentos e capacidade instalada.
 - Fonte validada de capacidade operacional e disponibilidade real.
