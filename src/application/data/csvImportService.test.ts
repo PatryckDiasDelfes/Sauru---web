@@ -21,6 +21,14 @@ describe("importObservationsCsv", () => {
     expect(result.issues).toHaveLength(2);
   });
 
+  it("rejects empty values instead of interpreting them as zero", () => {
+    const csv = "codigo_ibge,indicador,valor,competencia\n4202404,Casos,,2026-12";
+    const result = importObservationsCsv(csv, "empty.csv");
+
+    expect(result.observations).toHaveLength(0);
+    expect(result.issues[0]?.reason).toContain("numérico");
+  });
+
   it("rejects duplicate municipality-indicator-period records", () => {
     const csv = "codigo_ibge,indicador,valor,competencia\n4202404,Casos,2,2026-12\n4202404,Casos,3,2026-12";
     const result = importObservationsCsv(csv, "duplicate.csv");
