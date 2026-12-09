@@ -233,6 +233,32 @@ export function Desafio11ForecastPage({ selectedCode, selectCity }: { selectedCo
   </>;
 }
 
+
+function occupancyTone(status: "normal" | "attention" | "critical" | null) {
+  if (status === "normal") return { color: "#24734a", background: "#e8f5ec", border: "#b9dfc6", label: "Normal" };
+  if (status === "attention") return { color: "#946200", background: "#fff5d9", border: "#f0d98d", label: "Atenção" };
+  if (status === "critical") return { color: "#b42318", background: "#fff0ee", border: "#f2c2bd", label: "Crítico" };
+  return { color: "#68736c", background: "#f2f3f1", border: "#d9ddda", label: "Inválido" };
+}
+
+function OccupancyVisual({ occupied, total }: { occupied: number; total: number }) {
+  const valid = Number.isInteger(occupied) && occupied >= 0 && occupied <= total && total > 0;
+  const status = valid ? classifyOccupancy(occupied, total) : null;
+  const tone = occupancyTone(status);
+  const percent = valid ? occupancyPercent(occupied, total) : 0;
+  return <div style={{ minWidth: 118 }}>
+    <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, marginBottom: 7 }}>
+      <strong style={{ color: tone.color, fontSize: 13 }}>{valid ? percent.toFixed(0) + "%" : "—"}</strong>
+      <span style={{ display: "inline-flex", alignItems: "center", gap: 5, borderRadius: 999, padding: "4px 8px", background: tone.background, border: "1px solid " + tone.border, color: tone.color, fontSize: 11, fontWeight: 700 }}>
+        <span style={{ width: 6, height: 6, borderRadius: "50%", background: tone.color }} />{tone.label}
+      </span>
+    </div>
+    <div role="meter" aria-label="Ocupação de leitos" aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent} style={{ height: 7, borderRadius: 99, background: "#edf0ec", overflow: "hidden" }}>
+      <div style={{ width: Math.min(100, percent) + "%", height: "100%", borderRadius: 99, background: tone.color, transition: "width .2s ease" }} />
+    </div>
+  </div>;
+}
+
 type PlanningDemoHospital = {
   hospital: HospitalRegistration;
   clinicalOccupied: number;
@@ -364,10 +390,28 @@ export function Desafio11PlanningPage() {
         <div><h2>Configurar cenário de transferência</h2><p>Altere o tipo de leito, a ocupação e a quantidade de pacientes para recalcular os destinos.</p></div>
         <span className="eyebrow">SIMULAÇÃO</span>
       </div>
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(190px, 1fr))", gap: 16, marginTop: 16 }}>
-        <label className="select-wrap"><span>Tipo de leito</span><select value={bedType} onChange={(event) => { setBedType(event.target.value as BedType); setSuggestions(null); setError(""); setAppliedDestination(null); setAppliedSourceOccupied(null); setAppliedDestinationOccupied(null); setSourceOccupied(event.target.value === "clinical" ? 90 : 18); setCandidateOccupancies(event.target.value === "clinical" ? [50, 70, 75] : [8, 14, 15]); }}><option value="clinical">Clínico</option><option value="adult_icu">UTI adulto</option></select></label>
-        <label className="select-wrap"><span>Pacientes a transferir</span><input type="number" min="1" max={sourceOccupied} step="1" value={incomingBeds} onChange={(event) => setIncomingBeds(Number(event.target.value))} /></label>
-        <label className="select-wrap"><span>Ocupados na origem ({totalBeds} leitos)</span><input type="number" min="0" max={totalBeds} step="1" value={sourceOccupied} onChange={(event) => { setSourceOccupied(Number(event.target.value)); setSuggestions(null); setAppliedDestination(null); setAppliedSourceOccupied(null); }} /></label>
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: 14, marginTop: 18 }}>
+        <label style={{ display: "grid", gap: 9, padding: 16, border: "1px solid #e4e8e2", borderRadius: 14, background: "#fbfcfa" }}>
+          <span style={{ color: "#58645c", fontSize: 12, fontWeight: 700, letterSpacing: ".04em", textTransform: "uppercase" }}>Tipo de leito</span>
+          <select value={bedType} onChange={(event) => { setBedType(event.target.value as BedType); setSuggestions(null); setError(""); setAppliedDestination(null); setAppliedSourceOccupied(null); setAppliedDestinationOccupied(null); setSourceOccupied(event.target.value === "clinical" ? 90 : 18); setCandidateOccupancies(event.target.value === "clinical" ? [50, 70, 75] : [8, 14, 15]); }} style={{ width: "100%", minHeight: 44, border: "1px solid #d9dfd8", borderRadius: 9, padding: "0 12px", background: "#fff", color: "#203d30", fontWeight: 600 }}><option value="clinical">Leitos clínicos</option><option value="adult_icu">UTI adulto</option></select>
+        </label>
+        <div style={{ display: "grid", gap: 9, padding: 16, border: "1px solid #e4e8e2", borderRadius: 14, background: "#fbfcfa" }}>
+          <span style={{ color: "#58645c", fontSize: 12, fontWeight: 700, letterSpacing: ".04em", textTransform: "uppercase" }}>Pacientes a transferir</span>
+          <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+            <button type="button" aria-label="Diminuir pacientes" className="outline-btn" disabled={incomingBeds <= 1} onClick={() => { setIncomingBeds((value) => Math.max(1, value - 1)); setSuggestions(null); }} style={{ width: 42, height: 42, padding: 0, fontSize: 20 }}>−</button>
+            <input aria-label="Pacientes a transferir" type="number" min="1" max={Math.max(1, sourceOccupied)} step="1" value={incomingBeds} onChange={(event) => { setIncomingBeds(Number(event.target.value)); setSuggestions(null); }} style={{ width: "100%", minWidth: 0, height: 48, border: "1px solid #d9dfd8", borderRadius: 10, background: "#fff", color: "#203d30", fontSize: 24, fontWeight: 750, textAlign: "center" }} />
+            <button type="button" aria-label="Aumentar pacientes" className="outline-btn" disabled={incomingBeds >= sourceOccupied} onClick={() => { setIncomingBeds((value) => Math.min(sourceOccupied, value + 1)); setSuggestions(null); }} style={{ width: 42, height: 42, padding: 0, fontSize: 20 }}>+</button>
+          </div>
+          <span style={{ color: "#68736c", fontSize: 12 }}>Quantidade de pacientes que sairão da origem.</span>
+        </div>
+        <div style={{ display: "grid", gap: 9, padding: 16, border: "1px solid " + (effectiveSourceStatus ? occupancyTone(effectiveSourceStatus).border : "#e4e8e2"), borderRadius: 14, background: effectiveSourceStatus ? occupancyTone(effectiveSourceStatus).background : "#fbfcfa" }}>
+          <span style={{ color: "#58645c", fontSize: 12, fontWeight: 700, letterSpacing: ".04em", textTransform: "uppercase" }}>Ocupação na origem</span>
+          <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+            <input aria-label={"Leitos ocupados na origem de " + totalBeds + " leitos"} type="number" min="0" max={totalBeds} step="1" value={sourceOccupied} onChange={(event) => { setSourceOccupied(Number(event.target.value)); setSuggestions(null); setAppliedDestination(null); setAppliedSourceOccupied(null); }} style={{ width: 104, height: 46, border: "1px solid " + (effectiveSourceStatus ? occupancyTone(effectiveSourceStatus).border : "#d9dfd8"), borderRadius: 9, padding: "0 10px", background: "#fff", color: "#203d30", fontSize: 20, fontWeight: 750, textAlign: "center" }} />
+            <span style={{ color: "#68736c", fontSize: 13 }}>de {totalBeds} leitos</span>
+          </div>
+          <OccupancyVisual occupied={sourceOccupied} total={totalBeds} />
+        </div>
       </div>
       <div style={{ marginTop: 22 }}>
         <h3 style={{ marginBottom: 10 }}>Hospitais candidatos · mesma região de saúde</h3>
@@ -379,9 +423,9 @@ export function Desafio11PlanningPage() {
             const status = Number.isInteger(occupied) && occupied >= 0 && occupied <= total && total > 0 ? classifyOccupancy(occupied, total) : null;
             return <div className="table-row" key={demo.hospital.cnesCode}>
               <span data-label="Hospital"><b>{demo.hospital.name}</b><small>CNES demonstrativo · {demo.hospital.cnesCode}</small></span>
-              <span data-label="Leitos ocupados"><input aria-label={"Leitos ocupados em " + demo.hospital.name} type="number" min="0" max={total} value={occupied} onChange={(event) => { setCandidateOccupancies((current) => current.map((value, itemIndex) => itemIndex === index ? Number(event.target.value) : value)); setSuggestions(null); setAppliedDestination(null); }} style={{ width: 76, padding: 7 }} /></span>
+              <span data-label="Leitos ocupados"><div style={{ display: "grid", gap: 6, minWidth: 100 }}><input aria-label={"Leitos ocupados em " + demo.hospital.name} type="number" min="0" max={total} value={occupied} onChange={(event) => { setCandidateOccupancies((current) => current.map((value, itemIndex) => itemIndex === index ? Number(event.target.value) : value)); setSuggestions(null); setAppliedDestination(null); }} style={{ width: 88, height: 38, padding: "0 8px", border: "1px solid " + (status ? occupancyTone(status).border : "#d9ddda"), borderRadius: 8, background: "#fff", color: "#203d30", fontWeight: 700 }} /><small style={{ color: "#68736c" }}>de {total} leitos</small></div></span>
               <span data-label="Capacidade">{total}</span>
-              <span data-label="Status">{status ? occupancyStatusLabel(status) : "Valor inválido"}</span>
+              <span data-label="Status"><OccupancyVisual occupied={occupied} total={total} /></span>
             </div>;
           })}
         </div>
