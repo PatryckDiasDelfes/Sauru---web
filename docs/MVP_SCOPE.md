@@ -1,7 +1,25 @@
 # Escopo do MVP
 
-Demonstrável: seis módulos navegáveis, diagnóstico de municípios fictícios, projeção heurística identificada, simulação matemática com capacidade fictícia e distância aproximada.
+## Demonstrável hoje
+- Seis módulos navegáveis: visão geral, mapa, previsão, município, planejamento e dados.
+- Diagnóstico e mapas com seis municípios fictícios.
+- Projeção heurística identificada como demonstrativa.
+- Simulação matemática de redistribuição com capacidade fictícia e distância aproximada.
+- Prévia local de CSV agregado com validação estrutural, código IBGE, período, unidade e proveniência.
+- Infraestrutura de backtesting temporal e baseline de média móvel, com testes unitários.
 
-Depende dos CSVs: cadastro municipal completo, séries históricas por doença/internação/exame, capacidade instalada e operacional, recursos financeiros e indicadores de qualidade.
+## Depende de dados oficiais e homologação
+- Cadastro geográfico dos 295 municípios integrado à aplicação.
+- Séries históricas de dengue do SINAN/DATASUS por município e semana epidemiológica.
+- Dados CNES de estabelecimentos e capacidade instalada.
+- Fonte validada de capacidade operacional e disponibilidade real.
+- Persistência dos registros importados e atualização dos painéis a partir do repositório de dados.
+- Treinamento, comparação e validação temporal de modelos preditivos.
+- Definição e homologação da região-piloto.
+- Restrições clínicas, regulatórias, logísticas e operacionais para planejamento regional.
 
-Não afirmar: previsão clínica validada, IA treinada, leitos em tempo real, compatibilidade clínica, transporte confirmado ou recomendação automática de transferência/alocação financeira.
+## Não afirmar
+- Cobertura estadual de indicadores com base nos seis municípios demonstrativos.
+- Previsão clínica validada ou IA treinada antes do backtesting com dados reais.
+- Leitos em tempo real ou disponibilidade a partir do cadastro CNES.
+- Compatibilidade clínica, transporte confirmado ou recomendação automática de transferência/alocação financeira.
