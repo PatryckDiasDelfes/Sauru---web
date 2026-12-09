@@ -234,31 +234,6 @@ export function Desafio11ForecastPage({ selectedCode, selectCity }: { selectedCo
 }
 
 
-function occupancyTone(status: "normal" | "attention" | "critical" | null) {
-  if (status === "normal") return { color: "#24734a", background: "#e8f5ec", border: "#b9dfc6", label: "Normal" };
-  if (status === "attention") return { color: "#946200", background: "#fff5d9", border: "#f0d98d", label: "Atenção" };
-  if (status === "critical") return { color: "#b42318", background: "#fff0ee", border: "#f2c2bd", label: "Crítico" };
-  return { color: "#68736c", background: "#f2f3f1", border: "#d9ddda", label: "Inválido" };
-}
-
-function OccupancyVisual({ occupied, total }: { occupied: number; total: number }) {
-  const valid = Number.isInteger(occupied) && occupied >= 0 && occupied <= total && total > 0;
-  const status = valid ? classifyOccupancy(occupied, total) : null;
-  const tone = occupancyTone(status);
-  const percent = valid ? occupancyPercent(occupied, total) : 0;
-  return <div style={{ minWidth: 118 }}>
-    <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, marginBottom: 7 }}>
-      <strong style={{ color: tone.color, fontSize: 13 }}>{valid ? percent.toFixed(0) + "%" : "—"}</strong>
-      <span style={{ display: "inline-flex", alignItems: "center", gap: 5, borderRadius: 999, padding: "4px 8px", background: tone.background, border: "1px solid " + tone.border, color: tone.color, fontSize: 11, fontWeight: 700 }}>
-        <span style={{ width: 6, height: 6, borderRadius: "50%", background: tone.color }} />{tone.label}
-      </span>
-    </div>
-    <div role="meter" aria-label="Ocupação de leitos" aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent} style={{ height: 7, borderRadius: 99, background: "#edf0ec", overflow: "hidden" }}>
-      <div style={{ width: Math.min(100, percent) + "%", height: "100%", borderRadius: 99, background: tone.color, transition: "width .2s ease" }} />
-    </div>
-  </div>;
-}
-
 type PlanningDemoHospital = {
   hospital: HospitalRegistration;
   clinicalOccupied: number;
