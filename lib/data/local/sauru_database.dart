@@ -83,9 +83,10 @@ class ResourceCapacitySnapshots extends Table {
   ],
 )
 class SauruDatabase extends _$SauruDatabase {
-  SauruDatabase() : super(_openConnection());
+  SauruDatabase([QueryExecutor? executor])
+      : super(executor ?? _openConnection());
 
-  SauruDatabase.forTesting(QueryExecutor executor) : super(executor);
+  SauruDatabase.forTesting(DatabaseConnection super.connection);
 
   @override
   int get schemaVersion => 1;
