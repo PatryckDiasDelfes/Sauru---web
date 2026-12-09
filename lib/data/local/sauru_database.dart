@@ -14,7 +14,7 @@ class Municipalities extends Table {
       dateTime().withDefault(currentDateAndTime)();
 
   @override
-  Set<Column<Object>> get primaryKey => {ibgeCode};
+  Set<Column> get primaryKey => {ibgeCode};
 }
 
 class DatasetImports extends Table {
@@ -85,7 +85,7 @@ class ResourceCapacitySnapshots extends Table {
 class SauruDatabase extends _$SauruDatabase {
   SauruDatabase() : super(_openConnection());
 
-  SauruDatabase.forTesting(super.executor);
+  SauruDatabase.forTesting(QueryExecutor executor) : super(executor);
 
   @override
   int get schemaVersion => 1;
@@ -97,7 +97,7 @@ class SauruDatabase extends _$SauruDatabase {
         },
       );
 
-  static QueryExecutor _openConnection() => driftDatabase(
+  static DatabaseConnection _openConnection() => driftDatabase(
         name: 'sauru_local',
         web: DriftWebOptions(
           sqlite3Wasm: Uri.parse('sqlite3.wasm'),
