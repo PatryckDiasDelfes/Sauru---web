@@ -92,6 +92,13 @@ function assertValidDate(value: string, field: string): void {
   }
 }
 
+function assertIsoDate(value: string, field: string): void {
+  if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(value) ||
+      Number.isNaN(new Date(value + "T00:00:00.000Z").getTime())) {
+    throw new Error(field + " deve usar o formato AAAA-MM-DD.");
+  }
+}
+
 export function validateHospitalRegistration(hospital: HospitalRegistration): void {
   if (!CNES_CODE.test(hospital.cnesCode)) {
     throw new Error("CNES deve conter exatamente 7 dígitos.");
@@ -148,7 +155,7 @@ export function forecastMunicipalityNext7Days(input: {
   if (!IBGE_CODE.test(input.municipalityCodeIbge)) {
     throw new Error("Código IBGE do município deve conter exatamente 7 dígitos.");
   }
-  assertValidDate(input.periodStart, "Início do período previsto");
+  assertIsoDate(input.periodStart, "Início do período previsto");
   assertValidDate(input.calculatedAt, "Data de cálculo");
   if (input.comparableYears.length < 2) {
     return { available: false, reason: "São necessários pelo menos dois anos anteriores comparáveis." };
@@ -210,7 +217,10 @@ export function buildHospitalAlerts(records: readonly HospitalOccupancy[]): Hosp
         throw new Error("Projeção hospitalar exige data de cálculo.");
       }
       assertValidDate(record.projectionCalculatedAt, "Data de cálculo da projeção");
-      projectedRate = occupancyPercent(record.projectedOccupiedBeds, totalBeds);
+      assertNonNegativeInteger(record.projectedOccupiedBeds, "Leitos projetados");
+      // A projeção pode exceder 100% como sinal de demanda acima da capacidade;
+      // a ocupação observada continua sujeita ao limite rígido da RN-03.
+      projectedRate = (record.projectedOccupiedBeds / totalBeds) * 100;
       projectedCritical = projectedRate > CRITICAL_THRESHOLD;
     }
 
