@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import type { ReactNode } from "react";
 import { Icon } from "../components/Icon";
 import {
   getAdmissionsSeries,
@@ -30,10 +31,10 @@ export const cityLatestAdmissions = (city: Desafio11City) =>
 function Metric({ label, value, note }: { label: string; value: string; note: string }) {
   return <article className="metric-card"><div className="metric-top"><span>{label}</span></div><div className="metric-value">{value}</div><div className="metric-foot">{note}</div></article>;
 }
-function SectionHeading({ eyebrow, title, description, action }: { eyebrow: string; title: string; description: string; action?: React.ReactNode }) {
+function SectionHeading({ eyebrow, title, description, action }: { eyebrow: string; title: string; description: string; action?: ReactNode }) {
   return <section className="page-heading compact"><div><p className="eyebrow">{eyebrow}</p><h1>{title}</h1><p>{description}</p></div>{action}</section>;
 }
-function Note({ children }: { children: React.ReactNode }) {
+function Note({ children }: { children: ReactNode }) {
   return <div className="demo-note"><Icon name="info" /><span>{children}</span></div>;
 }
 
@@ -114,7 +115,7 @@ export function Desafio11OverviewPage({ selectedCode, openCity, setPage }: { sel
 export function Desafio11MapPage({ selectedCode, selectCity, openCity }: { selectedCode: string; selectCity: (code: string) => void; openCity: (code: string) => void }) {
   const city = getDesafio11Municipality(selectedCode) ?? cities[0];
   const latest = cityLatestAdmissions(city);
-  const series = getAdmissionsSeries(city.code);
+  const latest = cityLatestAdmissions(city);
   return <>
     <SectionHeading eyebrow="ANÁLISE TERRITORIAL" title="Mapa de saúde" description="Malha geográfica dos 295 municípios de Santa Catarina, vinculada aos agregados locais." />
     <Note>Cor representa o volume de internações na competência {latestMonth}. Municípios sem registro nessa competência aparecem em cinza; isso não significa ausência de atendimento.</Note>
@@ -138,8 +139,6 @@ export function Desafio11CitiesPage({ selectedCode, selectCity, openCity }: { se
 export function Desafio11CityPage({ selectedCode, selectCity, setPage }: { selectedCode: string; selectCity: (code: string) => void; setPage: (page: "planning") => void }) {
   const city = getDesafio11Municipality(selectedCode) ?? cities[0];
   const series = getAdmissionsSeries(city.code);
-  const maximum = Math.max(1, ...series.map((point) => point.value ?? 0));
-  const points = series.map((point, index) => `${30 + index * 48},${180 - ((point.value ?? 0) / maximum) * 145}`).join(" ");
   const equipment = city.equipment;
   return <>
     <SectionHeading eyebrow="DIAGNÓSTICO MUNICIPAL" title={city.name} description={`${city.region} · código IBGE ${city.code} · série SIH/SUS de ${period.firstMonth} a ${period.lastMonth}`} action={<select value={city.code} onChange={(event) => selectCity(event.target.value)}>{[...cities].sort((a,b)=>a.name.localeCompare(b.name,"pt-BR")).map((item) => <option key={item.code} value={item.code}>{item.name}</option>)}</select>} />
