@@ -1,10 +1,14 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { ChangeEvent } from "react";
 import { Icon } from "../components/Icon";
 import {
   importObservationsCsv,
   type CsvImportResult,
 } from "../application/data/csvImportService";
+import {
+  fetchSantaCatarinaMunicipalities,
+  type IbgeMunicipality,
+} from "../data/ibge/municipalityDirectory";
 
 const sources = [
   {
@@ -41,6 +45,22 @@ export function DataPage() {
   const [fileName, setFileName] = useState("");
   const [result, setResult] = useState<CsvImportResult | null>(null);
   const [reading, setReading] = useState(false);
+  const [municipalities, setMunicipalities] = useState<IbgeMunicipality[]>([]);
+  const [ibgeStatus, setIbgeStatus] = useState<"loading" | "ready" | "error">("loading");
+
+  useEffect(() => {
+    let active = true;
+    void fetchSantaCatarinaMunicipalities()
+      .then((items) => {
+        if (!active) return;
+        setMunicipalities(items);
+        setIbgeStatus("ready");
+      })
+      .catch(() => {
+        if (active) setIbgeStatus("error");
+      });
+    return () => { active = false; };
+  }, []);
 
   async function handleFileChange(event: ChangeEvent<HTMLInputElement>) {
     const input = event.currentTarget;
@@ -145,9 +165,20 @@ export function DataPage() {
       <section className="data-metrics">
         <article><small>ARQUIVOS VALIDADOS NESTA SESSÃO</small><b>{result ? 1 : 0}</b><span>prévia local, sem persistência</span></article>
         <article><small>REGISTROS ACEITOS</small><b>{result?.observations.length ?? 0}</b><span>após validação estrutural</span></article>
-        <article><small>FONTES DOCUMENTADAS</small><b>{sources.length}</b><span>catálogos e serviços oficiais</span></article>
+        <article><small>MUNICÍPIOS NO CADASTRO IBGE</small><b>{ibgeStatus === "ready" ? municipalities.length : "—"}</b><span>{ibgeStatus === "ready" ? "cadastro territorial oficial carregado" : ibgeStatus === "loading" ? "consultando API do IBGE" : "consulta indisponível"}</span></article>
         <article><small>MODELOS VALIDADOS</small><b>0</b><span>backtesting depende das séries oficiais</span></article>
       </section>
+
+      <div className="demo-note small">
+        <Icon name={ibgeStatus === "ready" ? "check" : "info"} />
+        <span>
+          {ibgeStatus === "ready"
+            ? `Dimensão territorial do IBGE carregada: ${municipalities.length} municípios de Santa Catarina, com códigos oficiais. Os indicadores de saúde continuam indisponíveis até a importação e homologação das bases.`
+            : ibgeStatus === "loading"
+              ? "Carregando a dimensão territorial oficial do IBGE."
+              : "Não foi possível consultar o IBGE agora. A dimensão territorial não foi carregada nesta sessão."}
+        </span>
+      </div>
 
       <article className="panel data-table-panel">
         <div className="panel-head">
