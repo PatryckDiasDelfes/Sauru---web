@@ -156,7 +156,7 @@ describe("SAURU hospital network business rules", () => {
     ];
     const result = distributePatientsAcrossHospitals({ alert: origin, candidates, incomingBeds: 30 });
     expect(result.allocations).toHaveLength(3);
-    expect(result.allocations.map((item) => item.incomingBeds)).toEqual([14, 24, 0].filter((n) => n > 0));
+    expect(result.allocations.map((item) => item.incomingBeds)).toEqual([14, 16]);
     expect(result.unallocatedBeds).toBe(0);
     expect(result.allocations.every((item) => item.occupancyPercentAfter < 85)).toBe(true);
   });
@@ -168,9 +168,9 @@ describe("SAURU hospital network business rules", () => {
       makeOccupancy(makeHospital("6100003", 0.2), 70),
       makeOccupancy(makeHospital("6100004", 0.3), 70),
     ];
-    const result = distributePatientsAcrossHospitals({ alert: origin, candidates, incomingBeds: 30 });
+    const result = distributePatientsAcrossHospitals({ alert: origin, candidates, incomingBeds: 50 });
     expect(result.allocations.reduce((sum, item) => sum + item.incomingBeds, 0)).toBe(42);
-    expect(result.unallocatedBeds).toBe(0);
+    expect(result.unallocatedBeds).toBe(8);
   });
 
   it("only generates destinations for a critical source hospital", () => {
