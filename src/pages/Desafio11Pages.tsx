@@ -5,7 +5,7 @@ import { Icon } from "../components/Icon";
 import {
   classifyOccupancy,
   occupancyPercent,
-  suggestHospitalDestinations,
+  distributePatientsAcrossHospitals,
   type BedType,
   type HospitalOccupancy,
   type HospitalRegistration,
@@ -405,7 +405,7 @@ export function Desafio11PlanningPage() {
   };
 
   const scenarioComparisons = [10, 20, 30].map((quantity) => {
-    try { return { quantity, result: calculateDistribution(Math.min(quantity, sourceOccupied)) }; }
+    try { return { quantity, result: calculateDistribution(quantity) }; }
     catch { return { quantity, result: null }; }
   });
 
@@ -425,7 +425,7 @@ export function Desafio11PlanningPage() {
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: 14, marginTop: 18 }}>
         <label style={{ display: "grid", gap: 9, padding: 16, border: "1px solid #e4e8e2", borderRadius: 14, background: "#fbfcfa" }}>
           <span style={{ color: "#58645c", fontSize: 12, fontWeight: 700, textTransform: "uppercase" }}>Tipo de leito</span>
-          <select value={bedType} onChange={(event) => { const next = event.target.value as BedType; setBedType(next); setSourceOccupied(next === "clinical" ? 90 : 18); setCandidateOccupancies(next === "clinical" ? [50, 70, 65] : [8, 14, 13]); setDistribution(null); setError(""); }} style={{ width: "100%", minHeight: 44, border: "1px solid #d9dfd8", borderRadius: 9, padding: "0 12px", background: "#fff", color: "#203d30", fontWeight: 600 }}><option value="clinical">Leitos clínicos</option><option value="adult_icu">UTI adulto</option></select>
+          <select value={bedType} onChange={(event) => { const next = event.target.value as BedType; setBedType(next); setSourceOccupied(next === "clinical" ? 90 : 18); setCandidateOccupancies(next === "clinical" ? [50, 70, 65] : [8, 14, 13]); setIncomingBeds(next === "clinical" ? 20 : 10); setDistribution(null); setError(""); }} style={{ width: "100%", minHeight: 44, border: "1px solid #d9dfd8", borderRadius: 9, padding: "0 12px", background: "#fff", color: "#203d30", fontWeight: 600 }}><option value="clinical">Leitos clínicos</option><option value="adult_icu">UTI adulto</option></select>
         </label>
         <div style={{ display: "grid", gap: 9, padding: 16, border: "1px solid #e4e8e2", borderRadius: 14, background: "#fbfcfa" }}>
           <span style={{ color: "#58645c", fontSize: 12, fontWeight: 700, textTransform: "uppercase" }}>Pacientes a transferir</span>
