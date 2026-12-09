@@ -93,7 +93,7 @@ function assertValidDate(value: string, field: string): void {
 }
 
 function assertIsoDate(value: string, field: string): void {
-  if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(value) ||
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value) ||
       Number.isNaN(new Date(value + "T00:00:00.000Z").getTime())) {
     throw new Error(field + " deve usar o formato AAAA-MM-DD.");
   }
