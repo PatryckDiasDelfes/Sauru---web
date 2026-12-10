@@ -73,7 +73,7 @@ export function HospitalNetworkMap({ bedType: initialBedType = "clinical" }: { b
   return <section className="hospital-network-layout">
     <div className="hospital-network-main">
       <div className="hospital-network-controls">
-        <div><h3>Rede hospitalar demonstrativa</h3><p>Filtre por tipo e situação. Nomes institucionais reais; coordenadas e indicadores simulados. Pontos próximos são deslocados para leitura.</p></div>
+        <div><h3>Rede hospitalar demonstrativa</h3><p>{hospitals.length} registros de demonstração, atualmente concentrados em Blumenau. Filtre por tipo e situação. Nomes institucionais reais; identificadores, coordenadas e indicadores simulados. A rede estadual completa depende da importação e validação da base CNES.</p></div>
         <div className="hospital-map-filters">
           <label className="select-wrap"><span>Tipo de leito</span><select value={bedType} onChange={(event) => { setBedType(event.target.value as BedType); setSelectedCode(hospitals[0]?.cnesCode ?? ""); }}><option value="clinical">Leitos clínicos</option><option value="adult_icu">UTI adulto</option></select></label>
           <label className="select-wrap"><span>Situação</span><select value={statusFilter} onChange={(event) => setStatusFilter(event.target.value as "all" | OccupancyStatus)}><option value="all">Todas</option><option value="normal">Normal</option><option value="attention">Atenção</option><option value="critical">Crítico</option></select></label>
