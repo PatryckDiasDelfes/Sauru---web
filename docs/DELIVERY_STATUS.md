@@ -1,6 +1,6 @@
 # Matriz de entregas — SAURU
 
-Atualizado em 09/12/2026. Esta matriz separa o que existe no protótipo, o que foi acrescentado nesta branch e o que depende de dados ou validação externa.
+Atualizado em 10/12/2026. Esta matriz separa o que existe no protótipo, o que foi acrescentado nesta branch e o que depende de dados ou validação externa.
 
 | Entrega | Estado | Evidência / limite |
 |---|---|---|
@@ -16,8 +16,24 @@ Atualizado em 09/12/2026. Esta matriz separa o que existe no protótipo, o que f
 | Capacidade operacional e disponibilidade | Pendente | CNES não informa necessariamente leito operacional/livre; precisa de fonte/validação do gestor |
 | Backtesting temporal | Infraestrutura implementada nesta branch | Métricas MAE/RMSE/WAPE/viés; aguarda séries reais |
 | Modelo ML treinado e validado | Pendente | Não é correto treinar ou declarar acurácia sem dados históricos reais e protocolo homologado |
-| Simulação regional | Protótipo demonstrativo | Não considera regulação, transporte, compatibilidade clínica ou disponibilidade real |\n| Visão executiva | Implementado nesta branch | Separa indicadores SIH/SUS e ocupação hospitalar fictícia; inclui alertas, mapa e comparação regional descritiva |\n| Mapa hospitalar interativo | Implementado nesta branch | Marcadores fictícios, filtro por tipo de leito e painel de detalhes; não representa CNES real |\n| Central de alertas | Implementado nesta branch | Filtros locais por gravidade e tipo de leito, derivados das fixtures |\n| Assistente em linguagem natural | Protótipo determinístico | Parser local por palavras-chave; sem LLM externo e com revisão humana obrigatória |\n| Perfis de cenários | Implementado nesta branch | Cenário-base, pressão regional e capacidade limitada; valores continuam editáveis |\n| Tour guiado | Implementado nesta branch | Percorre os módulos e apresenta finalidade e limites |\n| Relatório executivo | Implementado nesta branch | Impressão do navegador para salvar em PDF; sem serviço externo |\n| Explicação de previsão | Implementado nesta branch | Expõe requisitos de dados diários e mantém previsão indisponível sem cobertura adequada |
-| Visão executiva | Implementado nesta branch | Separa indicadores SIH/SUS e ocupação hospitalar fictícia; inclui alertas, mapa e comparação regional descritiva |\n| Mapa hospitalar interativo | Implementado nesta branch | Marcadores fictícios, filtro por tipo de leito e painel de detalhes; não representa CNES real |\n| Central de alertas | Implementado nesta branch | Filtros locais por gravidade e tipo de leito, derivados das fixtures |\n| Assistente em linguagem natural | Protótipo determinístico | Parser local por palavras-chave; sem LLM externo e com revisão humana obrigatória |\n| Perfis de cenários | Implementado nesta branch | Cenário-base, pressão regional e capacidade limitada; valores continuam editáveis |\n| Tour guiado | Implementado nesta branch | Percorre os módulos e apresenta finalidade e limites |\n| Relatório executivo | Implementado nesta branch | Impressão do navegador para salvar em PDF; sem serviço externo |\n| Explicação de previsão | Implementado nesta branch | Expõe requisitos de dados diários e mantém previsão indisponível sem cobertura adequada |\n| Região-piloto | Pendente de definição operacional | Não fixar município/região sem concordância da equipe e dados compatíveis |
+| Simulação regional | Protótipo demonstrativo | Não considera regulação, transporte, compatibilidade clínica ou disponibilidade real |
+| Visão executiva | Implementado nesta branch | Separa indicadores SIH/SUS e ocupação hospitalar fictícia; inclui alertas, mapa e comparação regional descritiva |
+| Mapa hospitalar interativo | Implementado nesta branch | Marcadores fictícios, filtro por tipo de leito e painel de detalhes; não representa CNES real |
+| Central de alertas | Implementado nesta branch | Filtros locais por gravidade e tipo de leito, derivados das fixtures |
+| Assistente em linguagem natural | Protótipo determinístico | Parser local por palavras-chave; sem LLM externo e com revisão humana obrigatória |
+| Perfis de cenários | Implementado nesta branch | Cenário-base, pressão regional e capacidade limitada; valores continuam editáveis |
+| Tour guiado | Implementado nesta branch | Percorre os módulos e apresenta finalidade e limites |
+| Relatório executivo | Implementado nesta branch | Impressão do navegador para salvar em PDF; sem serviço externo |
+| Explicação de previsão | Implementado nesta branch | Expõe requisitos de dados diários e mantém previsão indisponível sem cobertura adequada |
+| Visão executiva | Implementado nesta branch | Separa indicadores SIH/SUS e ocupação hospitalar fictícia; inclui alertas, mapa e comparação regional descritiva |
+| Mapa hospitalar interativo | Implementado nesta branch | Marcadores fictícios, filtro por tipo de leito e painel de detalhes; não representa CNES real |
+| Central de alertas | Implementado nesta branch | Filtros locais por gravidade e tipo de leito, derivados das fixtures |
+| Assistente em linguagem natural | Protótipo determinístico | Parser local por palavras-chave; sem LLM externo e com revisão humana obrigatória |
+| Perfis de cenários | Implementado nesta branch | Cenário-base, pressão regional e capacidade limitada; valores continuam editáveis |
+| Tour guiado | Implementado nesta branch | Percorre os módulos e apresenta finalidade e limites |
+| Relatório executivo | Implementado nesta branch | Impressão do navegador para salvar em PDF; sem serviço externo |
+| Explicação de previsão | Implementado nesta branch | Expõe requisitos de dados diários e mantém previsão indisponível sem cobertura adequada |
+| Região-piloto | Pendente de definição operacional | Não fixar município/região sem concordância da equipe e dados compatíveis |
 | Recomendações operacionais | Pendente | Exigem dados verificados e validação humana, clínica, regulatória e logística |
 
 ## Próximos insumos necessários
