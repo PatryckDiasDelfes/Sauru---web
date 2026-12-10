@@ -11,7 +11,6 @@ import {
   Desafio11CitiesPage,
   Desafio11ForecastPage,
   Desafio11MapPage,
-  Desafio11OverviewPage,
   Desafio11PlanningPage,
 } from "./pages/Desafio11Pages";
 import { getDesafio11Municipalities } from "./data/desafio11/desafio11Repository";
