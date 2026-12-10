@@ -14,9 +14,9 @@ export function ExecutiveOverviewPage({ onNavigate }: { onNavigate: (page: Page)
   const admissions = cities.reduce((sum, city) => sum + Object.values(city.admissions).reduce((subtotal, value) => subtotal + value, 0), 0);
   const covered = cities.filter((city) => Object.keys(city.admissions).length > 0).length;
   const hospitalSnapshots = getDemoHospitalSnapshots("clinical");
-  const critical = hospitalSnapshots.filter((hospital) => hospital.status === "critical").length;
-  const totalBeds = hospitalSnapshots.reduce((sum, hospital) => sum + hospital.totalBeds, 0);
   const alerts = buildDemoAlerts();
+  const critical = new Set(alerts.filter((alert) => alert.severity === "critical").map((alert) => alert.hospitalName)).size;
+  const totalBeds = hospitalSnapshots.reduce((sum, hospital) => sum + hospital.totalBeds, 0) + getDemoHospitalSnapshots("adult_icu").reduce((sum, hospital) => sum + hospital.totalBeds, 0);
   const regions = summarizeAdmissionsByRegion(cities, latestMonth).filter((region) => region.municipalitiesWithRecords > 0).slice(0, 8);
   const maximum = Math.max(1, ...regions.map((region) => region.totalAdmissions));
 
@@ -31,7 +31,7 @@ export function ExecutiveOverviewPage({ onNavigate }: { onNavigate: (page: Page)
       <article className="executive-metric"><span><Icon name="activity" /> Internações registradas</span><b>{number(admissions)}</b><small>Agregado municipal · {period.firstMonth} a {period.lastMonth}</small></article>
       <article className="executive-metric"><span><Icon name="building" /> Municípios com registros</span><b>{covered}/{cities.length}</b><small>Catálogo territorial estadual</small></article>
       <article className="executive-metric"><span><Icon name="alert" /> Hospitais críticos</span><b>{critical}</b><small>Ocupação demonstrativa · leitos clínicos</small></article>
-      <article className="executive-metric"><span><Icon name="beds" /> Leitos no cenário</span><b>{number(totalBeds)}</b><small>Capacidade fictícia · não operacional</small></article>
+      <article className="executive-metric"><span><Icon name="beds" /> Leitos no cenário</span><b>{number(totalBeds)}</b><small>Clínico + UTI adulto · fictícios</small></article>
     </section>
 
     <section className="overview-main-grid">
