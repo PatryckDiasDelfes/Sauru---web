@@ -281,12 +281,19 @@ function buildDemoOccupancy(demo: PlanningDemoHospital, bedType: BedType, occupi
 function DistributionMap({ allocations }: { allocations: ReturnType<typeof distributePatientsAcrossHospitals>["allocations"] }) {
   const state = stateFeatures.find((feature) => feature.properties.sigla === "SC");
   if (!state) return <div role="status" className="demo-note">A geometria estadual de Santa Catarina não está disponível.</div>;
+  // Corrige a longitude pela latitude média para preservar a proporção geográfica.
   const bounds = getGeometryBounds([state.geometry]);
-  const width = 600, height = 360, padding = 28;
-  const scale = Math.min((width - padding * 2) / (bounds.maxX - bounds.minX), (height - padding * 2) / (bounds.maxY - bounds.minY));
-  const offsetX = (width - (bounds.maxX - bounds.minX) * scale) / 2;
-  const offsetY = (height - (bounds.maxY - bounds.minY) * scale) / 2;
-  const project = (longitude: number, latitude: number) => ({ x: offsetX + (longitude - bounds.minX) * scale, y: height - offsetY - (latitude - bounds.minY) * scale });
+  const width = 460, height = 560, padding = 34;
+  const longitudeFactor = Math.cos(((bounds.minY + bounds.maxY) / 2) * Math.PI / 180);
+  const geographicWidth = (bounds.maxX - bounds.minX) * longitudeFactor;
+  const geographicHeight = bounds.maxY - bounds.minY;
+  const scale = Math.min((width - padding * 2) / geographicWidth, (height - padding * 2) / geographicHeight);
+  const offsetX = (width - geographicWidth * scale) / 2;
+  const offsetY = (height - geographicHeight * scale) / 2;
+  const project = (longitude: number, latitude: number) => ({
+    x: offsetX + (longitude - bounds.minX) * longitudeFactor * scale,
+    y: height - offsetY - (latitude - bounds.minY) * scale,
+  });
   const polygons: number[][][][] = state.geometry.type === "Polygon" ? [state.geometry.coordinates as number[][][]] : state.geometry.coordinates as number[][][][];
   const outline = polygons.flatMap((polygon) => polygon.map((ring) => ring.map((coordinate, index) => {
     const point = project(coordinate[0], coordinate[1]);
@@ -298,25 +305,28 @@ function DistributionMap({ allocations }: { allocations: ReturnType<typeof distr
     allocation,
     hospital: planningDemoHospitals.find((item) => item.hospital.cnesCode === allocation.hospital.cnesCode)?.hospital,
   })).filter((item): item is { allocation: typeof allocations[number]; hospital: HospitalRegistration } => Boolean(item.hospital));
-  return <div style={{ border: "1px solid #e5e9e4", borderRadius: 14, background: "#f7faf7", padding: 10 }}>
-    <svg viewBox="0 0 600 360" role="img" aria-label="Mapa geográfico de Santa Catarina com marcadores ilustrativos dos hospitais do cenário" style={{ width: "100%", display: "block", minHeight: 230 }}>
-      <path d={outline} fill="#e2ebe2" stroke="#78917e" strokeWidth="2" fillRule="evenodd" />
-      <text x="300" y="30" textAnchor="middle" fill="#53675a" fontSize="13" fontWeight="700">SANTA CATARINA</text>
+  return <div className="planning-map-frame">
+    <svg viewBox={`0 0 ${width} ${height}`} role="img" aria-label="Mapa geográfico de Santa Catarina com marcadores ilustrativos dos hospitais do cenário" preserveAspectRatio="xMidYMid meet">
+      <defs><linearGradient id="planning-map-fill" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stopColor="#edf3ed" /><stop offset="100%" stopColor="#dce8dd" /></linearGradient></defs>
+      <path d={outline} fill="url(#planning-map-fill)" stroke="#78917e" strokeWidth="2.2" fillRule="evenodd" strokeLinejoin="round" />
+      <text x={width / 2} y="22" textAnchor="middle" fill="#53675a" fontSize="11" fontWeight="800" letterSpacing="2">SANTA CATARINA</text>
       {destinations.map(({ allocation, hospital }) => {
         const target = project(hospital.longitude, hospital.latitude);
+        const anchor = target.x > width * .68 ? "end" : "start";
+        const labelX = anchor === "end" ? target.x - 15 : target.x + 15;
         return <g key={hospital.cnesCode}>
-          <line x1={origin.x} y1={origin.y} x2={target.x} y2={target.y} stroke="#6f927c" strokeWidth="2.2" strokeDasharray="6 5" />
-          <circle cx={target.x} cy={target.y} r="12" fill="#24734a" stroke="#fff" strokeWidth="3" />
-          <text x={target.x} y={target.y + 4} textAnchor="middle" fill="#fff" fontSize="10" fontWeight="700">{allocation.incomingBeds}</text>
-          <text x={target.x + 13} y={target.y - 10} fill="#294533" fontSize="10">{hospital.name.replace("Hospital receptor · ", "")}</text>
+          <line x1={origin.x} y1={origin.y} x2={target.x} y2={target.y} stroke="#6f927c" strokeWidth="2" strokeDasharray="5 6" opacity=".9" />
+          <circle cx={target.x} cy={target.y} r="13" fill="#24734a" stroke="#fff" strokeWidth="3" />
+          <text x={target.x} y={target.y + 4} textAnchor="middle" fill="#fff" fontSize="10" fontWeight="800">{allocation.incomingBeds}</text>
+          <text x={labelX} y={target.y - 15} textAnchor={anchor} fill="#294533" fontSize="10" fontWeight="700">{hospital.name.replace("Hospital receptor · ", "")}</text>
         </g>;
       })}
-      <circle cx={origin.x} cy={origin.y} r="14" fill="#b42318" stroke="#fff" strokeWidth="3" />
-      <text x={origin.x} y={origin.y + 4} textAnchor="middle" fill="#fff" fontSize="10" fontWeight="700">O</text>
-      <text x={origin.x + 14} y={origin.y + 22} fill="#8f251d" fontSize="11" fontWeight="700">Origem</text>
+      <circle cx={origin.x} cy={origin.y} r="15" fill="#b42318" stroke="#fff" strokeWidth="3" />
+      <text x={origin.x} y={origin.y + 4} textAnchor="middle" fill="#fff" fontSize="10" fontWeight="800">O</text>
+      <text x={origin.x + 18} y={origin.y + 25} fill="#8f251d" fontSize="11" fontWeight="800">Origem</text>
     </svg>
-    <div style={{ display: "flex", flexWrap: "wrap", gap: 14, fontSize: 11, color: "#68736c", padding: "0 8px 6px" }}><span><b style={{ color: "#b42318" }}>●</b> Origem</span><span><b style={{ color: "#24734a" }}>●</b> Destinos</span><span>Contorno: malha geográfica estadual</span></div>
-    <p style={{ margin: "4px 8px 8px", color: "#7b857d", fontSize: 10 }}>Os marcadores representam hospitais fictícios e posições ilustrativas; não indicam unidades reais. As linhas não representam rotas rodoviárias.</p>
+    <div className="planning-map-legend"><span><i className="planning-map-dot origin" /> Origem</span><span><i className="planning-map-dot destination" /> Destinos</span><span className="planning-map-distance">Linhas indicam distância em linha reta</span></div>
+    <p className="planning-map-caption">Hospitais e coordenadas fictícios, usados somente para demonstrar a distribuição. O mapa não representa unidades reais nem rotas rodoviárias.</p>
   </div>;
 }
 
@@ -354,6 +364,8 @@ const PLANNING_HISTORY_KEY = "sauru.planning.simulation-history.v1";
 export function Desafio11PlanningPage() {
   const [bedType, setBedType] = useState<BedType>("clinical");
   const [incomingBeds, setIncomingBeds] = useState(20);
+  const [planningMode, setPlanningMode] = useState<"manual" | "assisted">("manual");
+  const [planningGoal, setPlanningGoal] = useState<"below_85" | "at_75">("below_85");
   const [sourceOccupied, setSourceOccupied] = useState(90);
   const [candidateOccupancies, setCandidateOccupancies] = useState([50, 70, 65]);
   const [distribution, setDistribution] = useState<ReturnType<typeof distributePatientsAcrossHospitals> | null>(null);
@@ -382,6 +394,7 @@ export function Desafio11PlanningPage() {
   const calculateDistribution = (quantity: number) => distributePatientsAcrossHospitals({ alert: origin, candidates, incomingBeds: quantity, limit: 3 });
 
   const runSimulation = () => {
+    setPlanningMode("manual");
     setError("");
     setDistribution(null);
     try {
@@ -403,6 +416,36 @@ export function Desafio11PlanningPage() {
       else if (result.allocations.length === 0) setError("Nenhum hospital elegível foi encontrado para este cenário.");
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Não foi possível calcular a distribuição.");
+    }
+  };
+
+  const runAutomaticPlanning = () => {
+    setError("");
+    setDistribution(null);
+    try {
+      if (sourceStatus !== "critical") throw new Error("O planejamento automático é acionado para uma origem em situação Crítica, acima de 85% de ocupação.");
+      const targetOccupied = planningGoal === "at_75" ? Math.floor(totalBeds * 0.75) : Math.ceil(totalBeds * 0.85) - 1;
+      const recommendedTransfers = Math.max(0, sourceOccupied - targetOccupied);
+      if (recommendedTransfers === 0) throw new Error("A origem já está dentro da faixa escolhida. Não há transferência automática necessária.");
+      const validationError = validatePlanningInputs({
+        bedType, incomingBeds: recommendedTransfers, sourceOccupied, sourceTotal: totalBeds,
+        candidateOccupancies, candidateTotals: planningDemoHospitals.slice(1).map((demo) => demo.hospital.beds[bedType]),
+      });
+      if (validationError) throw new Error(validationError);
+      const result = calculateDistribution(recommendedTransfers);
+      setPlanningMode("assisted");
+      setIncomingBeds(recommendedTransfers);
+      setDistribution(result);
+      const entry: PlanningHistoryEntry = {
+        id: String(Date.now()), createdAt: new Date().toISOString(), bedType, sourceOccupied, incomingBeds: recommendedTransfers,
+        allocations: result.allocations.map((item) => ({ hospitalName: item.hospital.name, incomingBeds: item.incomingBeds, distanceKm: item.distanceKm, occupancyPercentAfter: item.occupancyPercentAfter })),
+        unallocatedBeds: result.unallocatedBeds,
+      };
+      setHistory((current) => [entry, ...current].slice(0, 10));
+      if (result.unallocatedBeds > 0) setError(`O plano identificou ${recommendedTransfers} transferência(s) necessárias, mas ${result.unallocatedBeds} não encontraram destino elegível. Nenhuma regra de segurança foi flexibilizada.`);
+      else setError("Plano automático gerado. Revise os destinos, as justificativas e o impacto antes de considerar qualquer decisão.");
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Não foi possível gerar o planejamento automático.");
     }
   };
 
@@ -440,6 +483,18 @@ export function Desafio11PlanningPage() {
 
     <section className="panel" style={{ padding: 22, marginBottom: 20 }}>
       <div className="panel-head"><div><h2>Configurar cenário de transferência</h2><p>Os resultados e indicadores são recalculados conforme os parâmetros escolhidos.</p></div><span className="eyebrow">SIMULAÇÃO</span></div>
+      <div className="planning-mode-switch" role="group" aria-label="Modo de planejamento">
+        <button type="button" className={planningMode === "manual" ? "active" : ""} aria-pressed={planningMode === "manual"} onClick={() => { setPlanningMode("manual"); setDistribution(null); setError(""); }}>
+          <span className="planning-mode-icon">M</span><span><b>Planejamento manual</b><small>Defina a quantidade e simule</small></span>
+        </button>
+        <button type="button" className={planningMode === "assisted" ? "active" : ""} aria-pressed={planningMode === "assisted"} onClick={() => { setPlanningMode("assisted"); setDistribution(null); setError(""); }}>
+          <span className="planning-mode-icon ai">✦</span><span><b>Planejamento com IA</b><small>Gere uma proposta automaticamente</small></span>
+        </button>
+      </div>
+      {planningMode === "assisted" && <div className="planning-assistant-intro">
+        <div><span className="planning-ai-kicker">ASSISTENTE DE PLANEJAMENTO · DEMONSTRAÇÃO</span><h3>Qual resultado a proposta deve buscar?</h3><p>O sistema calcula o volume necessário, aplica as regras de elegibilidade e apresenta uma proposta explicável para sua revisão.</p></div>
+        <label><span>Objetivo da distribuição</span><select value={planningGoal} onChange={(event) => { setPlanningGoal(event.target.value as "below_85" | "at_75"); setDistribution(null); setError(""); }}><option value="below_85">Reduzir a origem para abaixo de 85%</option><option value="at_75">Buscar ocupação de até 75% na origem</option></select></label>
+      </div>}
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: 14, marginTop: 18 }}>
         <label style={{ display: "grid", gap: 9, padding: 16, border: "1px solid #e4e8e2", borderRadius: 14, background: "#fbfcfa" }}>
           <span style={{ color: "#58645c", fontSize: 12, fontWeight: 700, textTransform: "uppercase" }}>Tipo de leito</span>
@@ -488,7 +543,7 @@ export function Desafio11PlanningPage() {
           })}
         </div>
       </div>
-      <div style={{ display: "flex", flexWrap: "wrap", gap: 10, marginTop: 20 }}><button className="primary-btn" onClick={runSimulation}>Calcular distribuição <Icon name="arrow" /></button><button className="outline-btn" onClick={resetSimulation}>Restaurar cenário</button></div>
+      <div className="planning-actions" style={{ display: "flex", flexWrap: "wrap", gap: 10, marginTop: 20 }}><button className="primary-btn" onClick={planningMode === "manual" ? runSimulation : runAutomaticPlanning}>{planningMode === "manual" ? "Calcular distribuição" : "Gerar plano automático"} <Icon name="arrow" /></button><button className="outline-btn" onClick={resetSimulation}>Restaurar cenário</button></div>
       {error && <div role="alert" className="demo-note" style={{ marginTop: 16 }}><Icon name="info" /><span>{error}</span></div>}
     </section>
 
@@ -505,7 +560,7 @@ export function Desafio11PlanningPage() {
 
     {distribution && <section className="scenario-results" style={{ marginBottom: 20 }}>
       <article className="panel" style={{ padding: 22 }}>
-        <div className="panel-head"><div><h2>Plano de distribuição</h2><p>Alocação pelos hospitais elegíveis mais próximos, respeitando o limite de 85%.</p></div><div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}><button className="outline-btn" onClick={exportCsv}>Exportar CSV</button><button className="outline-btn" onClick={() => window.print()}>Imprimir / PDF</button></div></div>
+        <div className="panel-head"><div><h2>{planningMode === "assisted" ? "Proposta automática de realocação" : "Plano de distribuição"}</h2><p>{planningMode === "assisted" ? (planningGoal === "at_75" ? "Objetivo: buscar até 75% de ocupação na origem." : "Objetivo: reduzir a ocupação da origem para abaixo de 85%.") + " Proposta determinística e demonstrativa; confira os critérios antes de revisar o cenário." : "Alocação pelos hospitais elegíveis mais próximos, respeitando o limite de 85%."}</p></div><div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}><button className="outline-btn" onClick={exportCsv}>Exportar CSV</button><button className="outline-btn" onClick={() => window.print()}>Imprimir / PDF</button></div></div>
         <div className="metric-grid" style={{ marginTop: 14 }}><Metric label="Pacientes solicitados" value={String(incomingBeds)} note="Transferência simulada" /><Metric label="Distribuídos" value={String(incomingBeds - distribution.unallocatedBeds)} note="Entre até 3 destinos" /><Metric label="Sem destino" value={String(distribution.unallocatedBeds)} note="Capacidade insuficiente" /><Metric label="Hospitais receptores" value={String(distribution.allocations.length)} note="Elegíveis por distância" /><Metric label="Ocupação da origem após" value={((sourceOccupied - (incomingBeds - distribution.unallocatedBeds)) / totalBeds * 100).toFixed(1).replace(".", ",") + "%"} note={(sourceOccupied - (incomingBeds - distribution.unallocatedBeds)) + " de " + totalBeds + " leitos ocupados"} /></div>
         <PlanningVisualReport allocations={distribution.allocations} sourceOccupied={sourceOccupied} sourceTotal={totalBeds} distributed={incomingBeds - distribution.unallocatedBeds} bedTypeLabel={bedTypeLabel} />
         <article style={{ marginTop: 18, padding: 16, border: "1px solid #dce5dc", borderRadius: 12, background: "#f8fbf8" }}>
@@ -554,7 +609,7 @@ export function Desafio11PlanningPage() {
         </div>
         {distribution.unallocatedBeds > 0 && <div role="alert" style={{ marginTop: 14, padding: 14, borderRadius: 10, background: "#fff0ee", color: "#9d2c22" }}><b>Capacidade insuficiente:</b> {distribution.unallocatedBeds} pacientes não puderam ser distribuídos sem relaxar os critérios.</div>}
       </article>
-      {distribution.allocations.length > 0 && <article className="panel" style={{ padding: 22 }}><div className="panel-head"><div><h2>Mapa de Santa Catarina · cenário ilustrativo</h2><p>Contorno geográfico estadual e posições fictícias dos hospitais.</p></div></div><DistributionMap allocations={distribution.allocations} /></article>}
+      {distribution.allocations.length > 0 && <article className="panel planning-map-panel" style={{ padding: 22 }}><div className="panel-head"><div><h2>Mapa de Santa Catarina · cenário ilustrativo</h2><p>Contorno geográfico estadual e posições fictícias dos hospitais.</p></div></div><DistributionMap allocations={distribution.allocations} /></article>}
     </section>}
 
     <section className="panel" style={{ padding: 22, marginBottom: 20 }}>
