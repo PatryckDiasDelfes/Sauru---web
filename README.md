@@ -32,9 +32,9 @@ pnpm test
 
 ## Dados e limitações atuais
 
-A interface possui seis módulos navegáveis. O módulo Dados e Indicadores valida e pré-visualiza CSV agregado com código IBGE, indicador, valor e competência. A prévia roda no navegador e **ainda não persiste os registros nem atualiza os outros painéis**.
+A interface possui oito módulos navegáveis: visão executiva, mapa, previsões, municípios, planejamento, assistente, alertas e dados/indicadores. O módulo Dados e Indicadores valida e pré-visualiza CSV agregado com código IBGE, indicador, valor e competência. A prévia roda no navegador e **ainda não persiste os registros nem atualiza os outros painéis**.
 
-A dimensão territorial dos 295 municípios é consultada na API oficial do IBGE na tela Dados e Indicadores. O dashboard de saúde segue com fixtures de seis municípios; isso não representa diagnóstico estadual. A projeção exibida segue heurística demonstrativa; o backtesting adicionado é infraestrutura de avaliação, não treinamento de ML. Não há disponibilidade hospitalar em tempo real.
+A dimensão territorial contém 295 municípios; a série histórica local possui registros para 144 deles no período disponível. Isso não equivale a uma cobertura assistencial completa nem a um diagnóstico estadual. A ocupação hospitalar do planejador usa quatro hospitais fictícios, separados dos indicadores SIH/SUS. A previsão de sete dias permanece indisponível porque a série disponível é mensal, não diária. O backtesting é infraestrutura de avaliação, não treinamento de ML. Não há disponibilidade hospitalar em tempo real.
 
 Fontes oficiais e contrato do importador: [docs/DATA_SOURCES_AND_INGESTION.md](docs/DATA_SOURCES_AND_INGESTION.md). Protocolo preditivo: [docs/FORECAST_VALIDATION.md](docs/FORECAST_VALIDATION.md). Estado de cada entrega: [docs/DELIVERY_STATUS.md](docs/DELIVERY_STATUS.md).
 
