@@ -64,7 +64,7 @@ function App() {
       title={title}
       mobileNav={mobileNav}
       alertCount={buildDemoAlerts().length}
-      onNavigate={(nextPage) => { setPage(nextPage); setShowCityDetail(false); setMobileNav(false); }}
+      onNavigate={(nextPage) => { if (nextPage !== "planning") setPlanningIntent(null); setPage(nextPage); setShowCityDetail(false); setMobileNav(false); }}
       onToggleMobileNav={() => setMobileNav((current) => !current)}
     >
       {content}
