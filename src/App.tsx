@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { OverviewPage } from "./pages/OverviewPage";
+import { ExecutiveOverviewPage } from "./pages/ExecutiveOverviewPage";
 import { AlertsPage } from "./pages/AlertsPage";
 import { AssistantPage } from "./pages/AssistantPage";
 import { buildDemoAlerts, type PlanningIntent } from "./application/healthNetwork/prototypeInsights";
@@ -38,7 +38,7 @@ function App() {
   const content = (() => {
     switch (page) {
       case "overview":
-        return <OverviewPage onNavigate={setPage} />;
+        return <ExecutiveOverviewPage onNavigate={setPage} />;
       case "map":
         return <Desafio11MapPage selectedCode={selectedCode} selectCity={selectCity} openCity={(code) => openCity(code, "cities")} />;
       case "cities":
