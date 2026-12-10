@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import stateBoundaries from "../data/ibge/states.json";
 import { getDemoHospitalSnapshots, type DemoHospitalSnapshot } from "../application/healthNetwork/prototypeInsights";
-import type { BedType } from "../application/healthNetwork/healthNetworkRules";
+import type { BedType, OccupancyStatus } from "../application/healthNetwork/healthNetworkRules";
 
 type Geometry = { type: "Polygon" | "MultiPolygon"; coordinates: number[][][] | number[][][][] };
 type StateFeature = { properties: { sigla: string }; geometry: Geometry };
@@ -82,7 +82,7 @@ export function HospitalNetworkMap({ bedType: initialBedType = "clinical" }: { b
             const point = map.project(hospital.longitude, hospital.latitude);
             const color = palette[hospital.status].fill;
             const active = hospital.cnesCode === selected?.cnesCode;
-            return <g key={hospital.cnesCode} role="button" tabIndex={0} aria-label={hospital.name + ", " + hospital.occupancyPercent.toFixed(1) + "% de ocupação"} aria-pressed={active} onClick={() => setSelectedCode(hospital.cnesCode)} onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") setSelectedCode(hospital.cnesCode); }} style={{ cursor: "pointer", outline: "none" }}>
+            return <g key={hospital.cnesCode}><line x1={actualPoint.x} y1={actualPoint.y} x2={point.x} y2={point.y} stroke="#7f9182" strokeWidth="1.4" strokeDasharray="3 3" /><g role="button" tabIndex={0} aria-label={hospital.name + ", " + hospital.occupancyPercent.toFixed(1) + "% de ocupação"} aria-pressed={active} onClick={() => setSelectedCode(hospital.cnesCode)} onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") setSelectedCode(hospital.cnesCode); }} style={{ cursor: "pointer", outline: "none" }}>
               <circle cx={point.x} cy={point.y} r={active ? 16 : 12} fill={color} stroke="#fff" strokeWidth={active ? 4 : 3} />
               {active && <circle cx={point.x} cy={point.y} r="21" fill="none" stroke="#ff5f00" strokeWidth="2" />}
               <text x={point.x} y={point.y + 4} textAnchor="middle" fill="#fff" fontSize="10" fontWeight="800">{hospital.cnesCode.slice(-1)}</text>
@@ -92,7 +92,7 @@ export function HospitalNetworkMap({ bedType: initialBedType = "clinical" }: { b
         <div className="hospital-map-legend">{Object.entries(palette).map(([key, tone]) => <span key={key}><i style={{ background: tone.fill }} />{tone.label}</span>)}</div>
       </div>
       <div className="hospital-map-list">
-        {hospitals.map((hospital) => <button key={hospital.cnesCode} className={hospital.cnesCode === selected?.cnesCode ? "selected" : ""} onClick={() => setSelectedCode(hospital.cnesCode)}>
+        {visibleHospitals.map((hospital) => <button key={hospital.cnesCode} className={hospital.cnesCode === selected?.cnesCode ? "selected" : ""} onClick={() => setSelectedCode(hospital.cnesCode)}>
           <span className="hospital-status-dot" style={{ background: palette[hospital.status].fill }} />
           <span><b>{hospital.name.replace("Hospital de origem · ", "Origem · ").replace("Hospital receptor · ", "Receptor · ")}</b><small>{hospital.occupiedBeds}/{hospital.totalBeds} ocupados</small></span>
           <strong>{hospital.occupancyPercent.toFixed(0)}%</strong>
