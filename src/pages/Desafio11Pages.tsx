@@ -372,11 +372,12 @@ function PlanningVisualReport({ allocations, sourceOccupied, sourceTotal, distri
 
 const PLANNING_HISTORY_KEY = "sauru.planning.simulation-history.v1";
 
-export function Desafio11PlanningPage() {
-  const [bedType, setBedType] = useState<BedType>("clinical");
+export function Desafio11PlanningPage({ initialIntent = null }: { initialIntent?: PlanningIntent | null }) {
+  const [bedType, setBedType] = useState<BedType>(initialIntent?.bedType ?? "clinical");
   const [incomingBeds, setIncomingBeds] = useState(20);
-  const [planningMode, setPlanningMode] = useState<"manual" | "assisted">("manual");
-  const [planningGoal, setPlanningGoal] = useState<"below_85" | "at_75">("below_85");
+  const [planningMode, setPlanningMode] = useState<"manual" | "assisted">(initialIntent ? "assisted" : "manual");
+  const [planningGoal, setPlanningGoal] = useState<"below_85" | "at_75">(initialIntent?.goal ?? "below_85");
+  const [scenarioPreset, setScenarioPreset] = useState<"baseline" | "pressure" | "limited">("baseline");
   const [sourceOccupied, setSourceOccupied] = useState(90);
   const [candidateOccupancies, setCandidateOccupancies] = useState([50, 70, 65]);
   const [distribution, setDistribution] = useState<ReturnType<typeof distributePatientsAcrossHospitals> | null>(null);
@@ -390,6 +391,31 @@ export function Desafio11PlanningPage() {
   useEffect(() => {
     try { localStorage.setItem(PLANNING_HISTORY_KEY, JSON.stringify(history)); } catch { /* Storage may be unavailable. */ }
   }, [history]);
+
+  useEffect(() => {
+    if (!initialIntent) return;
+    setBedType(initialIntent.bedType);
+    setPlanningMode("assisted");
+    setPlanningGoal(initialIntent.goal);
+    setDistribution(null);
+    setError("");
+    setPlanningNotice("");
+  }, [initialIntent]);
+
+  const applyScenarioPreset = (preset: "baseline" | "pressure" | "limited", selectedBedType: BedType = bedType) => {
+    const values = {
+      baseline: { clinical: { source: 90, candidates: [50, 70, 65], incoming: 20 }, adult_icu: { source: 18, candidates: [8, 14, 13], incoming: 10 } },
+      pressure: { clinical: { source: 96, candidates: [78, 80, 82], incoming: 20 }, adult_icu: { source: 19, candidates: [15, 16, 17], incoming: 5 } },
+      limited: { clinical: { source: 92, candidates: [80, 78, 76], incoming: 20 }, adult_icu: { source: 18, candidates: [16, 15, 15], incoming: 10 } },
+    }[preset][selectedBedType];
+    setScenarioPreset(preset);
+    setSourceOccupied(values.source);
+    setCandidateOccupancies(values.candidates);
+    setIncomingBeds(values.incoming);
+    setDistribution(null);
+    setError("");
+    setPlanningNotice("");
+  };
 
   const source = planningDemoHospitals[0];
   const totalBeds = source.hospital.beds[bedType];
@@ -496,6 +522,7 @@ export function Desafio11PlanningPage() {
     </section>
 
     <section className="panel" style={{ padding: 22, marginBottom: 20 }}>
+      <div className="planning-preset-row"><label className="select-wrap"><span>Perfil demonstrativo</span><select value={scenarioPreset} onChange={(event) => applyScenarioPreset(event.target.value as "baseline" | "pressure" | "limited")}><option value="baseline">Cenário-base</option><option value="pressure">Pressão regional</option><option value="limited">Capacidade limitada</option></select></label><p>Os perfis alteram apenas as ocupações fictícias. Todos os valores continuam editáveis.</p></div>
       <div className="panel-head"><div><h2>Configurar cenário de transferência</h2><p>Os resultados e indicadores são recalculados conforme os parâmetros escolhidos.</p></div><span className="eyebrow">SIMULAÇÃO</span></div>
       <div className="planning-mode-switch" role="group" aria-label="Modo de planejamento">
         <button type="button" className={planningMode === "manual" ? "active" : ""} aria-pressed={planningMode === "manual"} onClick={() => { setPlanningMode("manual"); setDistribution(null); setError(""); setPlanningNotice(""); }}>
