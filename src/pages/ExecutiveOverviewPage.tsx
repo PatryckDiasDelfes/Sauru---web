@@ -1,11 +1,12 @@
+import { lazy, Suspense } from "react";
 import { Icon } from "../components/Icon";
-import { HospitalNetworkMap } from "../components/HospitalNetworkMap";
+const HospitalNetworkMap = lazy(() => import("../components/HospitalNetworkMap").then((module) => ({ default: module.HospitalNetworkMap })));
 import { buildDemoAlerts, getDemoHospitalSnapshots, summarizeAdmissionsByRegion } from "../application/healthNetwork/prototypeInsights";
-import { getDesafio11Municipalities, getDesafio11Period } from "../data/desafio11/desafio11Repository";
+import { getExecutiveMunicipalities, getExecutivePeriod } from "../data/desafio11/executiveRepository";
 import type { Page } from "../layout/navigation";
 
-const cities = getDesafio11Municipalities();
-const period = getDesafio11Period();
+const cities = getExecutiveMunicipalities();
+const period = getExecutivePeriod();
 const latestMonth = period.lastMonth;
 const number = (value: number) => value.toLocaleString("pt-BR");
 
@@ -50,7 +51,7 @@ export function ExecutiveOverviewPage({ onNavigate }: { onNavigate: (page: Page)
 
     <section className="panel overview-map-panel">
       <div className="panel-head"><div><h2>Mapa da rede hospitalar</h2><p>Marcadores interativos por tipo de leito e faixa de ocupação.</p></div><span className="demo-status-label"><i /> Hospitais fictícios</span></div>
-      <HospitalNetworkMap />
+      <Suspense fallback={<div className="page-loading" role="status">Carregando mapa hospitalar…</div>}><HospitalNetworkMap /></Suspense>
     </section>
 
     <section className="panel regional-panel">
