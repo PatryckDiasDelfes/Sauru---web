@@ -6,6 +6,12 @@ describe("prototype insights", () => {
   it("creates snapshots with consistent occupancy and capacity", () => {
     const snapshots = getDemoHospitalSnapshots("clinical");
     expect(snapshots).toHaveLength(4);
+    expect(snapshots.map((hospital) => hospital.name)).toEqual([
+      "Hospital Santa Isabel",
+      "Hospital Santo Antônio",
+      "Hospital Unimed Blumenau",
+      "Hospital Misericórdia",
+    ]);
     expect(snapshots[0].occupancyPercent).toBe(90);
     expect(snapshots[0].availableBeds).toBe(10);
     expect(snapshots[0].status).toBe("critical");
