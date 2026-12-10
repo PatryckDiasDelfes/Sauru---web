@@ -1,0 +1,12 @@
+.git
+**/bin
+**/obj
+.dart_tool
+build
+test
+tests
+**/.env
+**/.env.*
+**/appsettings.Development.json
+debug.log
+DADOS
