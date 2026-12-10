@@ -11,6 +11,7 @@ import {
   type HospitalRegistration,
 } from "../application/healthNetwork/healthNetworkRules";
 import { planningDemoHospitals, type PlanningDemoHospital } from "../data/healthNetwork/planningDemoData";
+import type { PlanningIntent } from "../application/healthNetwork/prototypeInsights";
 import { buildPlanningReportCsv, calculateAutomaticTransferQuantity, validatePlanningInputs } from "../application/healthNetwork/planningPresentation";
 import {
   getAdmissionsSeries,
@@ -475,7 +476,7 @@ export function Desafio11PlanningPage() {
   return <div className="planning-workspace">
     <style>{ "@media print { .sidebar, header, .mobile-menu, button { display: none !important; } .app-shell > main { margin: 0 !important; width: 100% !important; } .page-content { padding: 0 !important; } .panel { break-inside: avoid; box-shadow: none !important; } body { background: #fff !important; } }" }</style>
     <SectionHeading eyebrow="PLANEJAMENTO DA REDE" title="Realocação de leitos" description="Planeje cenários de transferência, distribua pacientes entre hospitais elegíveis e compare o impacto na capacidade da rede." action={<div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}><button className="outline-btn" onClick={() => window.print()}>Imprimir / PDF</button><button className="outline-btn" onClick={resetSimulation}>Restaurar</button></div>} />
-    <Note><strong>Modo demonstrativo.</strong> Hospitais, CNES, capacidades, ocupações e coordenadas são fictícios. O histórico fica salvo somente neste navegador. Nenhuma simulação consulta disponibilidade real, substitui regulação ou autoriza transferências.</Note>
+    <Note><strong>Modo demonstrativo.</strong> Hospitais, CNES, capacidades, ocupações e coordenadas são fictícios. O histórico fica salvo somente neste navegador. Nenhuma simulação consulta disponibilidade real, substitui regulação ou autoriza transferências.</Note>\n    {initialIntent && <div className="planning-intent-banner"><Icon name="activity" /><div><b>Pedido recebido do assistente</b><p>{initialIntent.interpretation}</p><small>Confiança da interpretação: {initialIntent.confidence === "high" ? "alta" : initialIntent.confidence === "medium" ? "média" : "baixa"}. Revise os parâmetros e os hospitais antes de calcular.</small></div></div>}
 
     <section className="metric-grid">
       <Metric label="Hospitais no cenário" value="4" note="1 origem e 3 candidatos" />
@@ -501,7 +502,7 @@ export function Desafio11PlanningPage() {
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: 14, marginTop: 18 }}>
         <label style={{ display: "grid", gap: 9, padding: 16, border: "1px solid #e4e8e2", borderRadius: 14, background: "#fbfcfa" }}>
           <span style={{ color: "#58645c", fontSize: 12, fontWeight: 700, textTransform: "uppercase" }}>Tipo de leito</span>
-          <select value={bedType} onChange={(event) => { const next = event.target.value as BedType; setBedType(next); setSourceOccupied(next === "clinical" ? 90 : 18); setCandidateOccupancies(next === "clinical" ? [50, 70, 65] : [8, 14, 13]); setIncomingBeds(next === "clinical" ? 20 : 10); setDistribution(null); setError(""); }} style={{ width: "100%", minHeight: 44, border: "1px solid #d9dfd8", borderRadius: 9, padding: "0 12px", background: "#fff", color: "#203d30", fontWeight: 600 }}><option value="clinical">Leitos clínicos</option><option value="adult_icu">UTI adulto</option></select>
+          <select value={bedType} onChange={(event) => { const next = event.target.value as BedType; setBedType(next); applyScenarioPreset(scenarioPreset, next); }} style={{ width: "100%", minHeight: 44, border: "1px solid #d9dfd8", borderRadius: 9, padding: "0 12px", background: "#fff", color: "#203d30", fontWeight: 600 }}><option value="clinical">Leitos clínicos</option><option value="adult_icu">UTI adulto</option></select>
         </label>
         <div style={{ display: "grid", gap: 9, padding: 16, border: "1px solid #e4e8e2", borderRadius: 14, background: "#fbfcfa" }}>
           <span style={{ color: "#58645c", fontSize: 12, fontWeight: 700, textTransform: "uppercase" }}>Pacientes a transferir</span>
