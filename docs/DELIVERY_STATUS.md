@@ -4,7 +4,7 @@ Atualizado em 09/12/2026. Esta matriz separa o que existe no protótipo, o que f
 
 | Entrega | Estado | Evidência / limite |
 |---|---|---|
-| Protótipo web com seis módulos | Implementado | Visão geral, mapa, previsão, município, planejamento e dados |
+| Protótipo web com módulos integrados | Implementado | Visão executiva, mapa, previsões, municípios, planejamento, assistente, alertas e dados |
 | Arquitetura React/TypeScript em camadas | Implementado na branch de fundação | Domain, Application, Data, Presentation |
 | Fontes públicas documentadas | Implementado nesta branch | SINAN/DATASUS, CNES e IBGE |
 | Validação de CSV agregado | Implementado nesta branch | Importador genérico, cabeçalhos documentados, erros por linha e deduplicação |
@@ -16,7 +16,7 @@ Atualizado em 09/12/2026. Esta matriz separa o que existe no protótipo, o que f
 | Capacidade operacional e disponibilidade | Pendente | CNES não informa necessariamente leito operacional/livre; precisa de fonte/validação do gestor |
 | Backtesting temporal | Infraestrutura implementada nesta branch | Métricas MAE/RMSE/WAPE/viés; aguarda séries reais |
 | Modelo ML treinado e validado | Pendente | Não é correto treinar ou declarar acurácia sem dados históricos reais e protocolo homologado |
-| Simulação regional | Protótipo demonstrativo | Não considera regulação, transporte, compatibilidade clínica ou disponibilidade real |
+| Simulação regional | Protótipo demonstrativo | Não considera regulação, transporte, compatibilidade clínica ou disponibilidade real |\n| Visão executiva | Implementado nesta branch | Separa indicadores SIH/SUS e ocupação hospitalar fictícia; inclui alertas, mapa e comparação regional descritiva |\n| Mapa hospitalar interativo | Implementado nesta branch | Marcadores fictícios, filtro por tipo de leito e painel de detalhes; não representa CNES real |\n| Central de alertas | Implementado nesta branch | Filtros locais por gravidade e tipo de leito, derivados das fixtures |\n| Assistente em linguagem natural | Protótipo determinístico | Parser local por palavras-chave; sem LLM externo e com revisão humana obrigatória |\n| Perfis de cenários | Implementado nesta branch | Cenário-base, pressão regional e capacidade limitada; valores continuam editáveis |\n| Tour guiado | Implementado nesta branch | Percorre os módulos e apresenta finalidade e limites |\n| Relatório executivo | Implementado nesta branch | Impressão do navegador para salvar em PDF; sem serviço externo |\n| Explicação de previsão | Implementado nesta branch | Expõe requisitos de dados diários e mantém previsão indisponível sem cobertura adequada |
 | Região-piloto | Pendente de definição operacional | Não fixar município/região sem concordância da equipe e dados compatíveis |
 | Recomendações operacionais | Pendente | Exigem dados verificados e validação humana, clínica, regulatória e logística |
 
@@ -31,3 +31,6 @@ Atualizado em 09/12/2026. Esta matriz separa o que existe no protótipo, o que f
 ## Segurança de interpretação
 
 A aplicação é apoio à análise e planejamento. Não é sistema de regulação de leitos, não realiza triagem clínica e não deve emitir ordem automática de transferência. Ausência de informação é desconhecida, não zero.
+
+
+Detalhes das novas experiências e limites: [docs/PROTOTYPE_EXPERIENCE.md](PROTOTYPE_EXPERIENCE.md).
