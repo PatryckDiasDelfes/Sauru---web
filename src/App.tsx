@@ -1,4 +1,8 @@
 import { useState } from "react";
+import { OverviewPage } from "./pages/OverviewPage";
+import { AlertsPage } from "./pages/AlertsPage";
+import { AssistantPage } from "./pages/AssistantPage";
+import { buildDemoAlerts, type PlanningIntent } from "./application/healthNetwork/prototypeInsights";
 import { AppShell } from "./layout/AppShell";
 import { nav, type Page } from "./layout/navigation";
 import { DataPage } from "./pages/DataPage";
@@ -20,6 +24,7 @@ function App() {
   const [selectedCode, setSelectedCode] = useState(initialCity);
   const [showCityDetail, setShowCityDetail] = useState(false);
   const [mobileNav, setMobileNav] = useState(false);
+  const [planningIntent, setPlanningIntent] = useState<PlanningIntent | null>(null);
 
   const selectCity = (code: string) => {
     if (cities.some((city) => city.code === code)) setSelectedCode(code);
@@ -55,7 +60,7 @@ function App() {
       page={page}
       title={title}
       mobileNav={mobileNav}
-      alertCount={0}
+      alertCount={buildDemoAlerts().length}
       onNavigate={(nextPage) => { setPage(nextPage); setShowCityDetail(false); setMobileNav(false); }}
       onToggleMobileNav={() => setMobileNav((current) => !current)}
     >
