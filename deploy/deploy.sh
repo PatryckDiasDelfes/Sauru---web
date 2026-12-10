@@ -1,7 +1,7 @@
 #!/bin/bash
 set -euo pipefail
 cd /opt/sauru
-REGION=sa-east-1
+REGION=us-east-1
 
 param() {
   aws ssm get-parameter --region "$REGION" --name "/sauru/prod/$1" \
