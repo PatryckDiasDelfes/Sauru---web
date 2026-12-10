@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { buildDemoAlerts, getDemoHospitalSnapshots, parsePlanningIntent, summarizeAdmissionsByRegion } from "./prototypeInsights";
+import { buildDemoAlerts, createDemoHospitalSnapshot, getDemoHospitalSnapshots, parsePlanningIntent, summarizeAdmissionsByRegion } from "./prototypeInsights";
+import { planningDemoHospitals } from "../../data/healthNetwork/planningDemoData";
 import type { Desafio11City } from "../../data/desafio11/desafio11Repository";
 
 describe("prototype insights", () => {
@@ -15,6 +16,28 @@ describe("prototype insights", () => {
     expect(snapshots[0].occupancyPercent).toBe(90);
     expect(snapshots[0].availableBeds).toBe(10);
     expect(snapshots[0].status).toBe("critical");
+  });
+
+  it("does not create an occupancy snapshot when a hospital has no beds of the selected type", () => {
+    const hospitalWithoutIcu = {
+      ...planningDemoHospitals[0],
+      hospital: {
+        ...planningDemoHospitals[0].hospital,
+        beds: { ...planningDemoHospitals[0].hospital.beds, adult_icu: 0 },
+      },
+    };
+
+    expect(createDemoHospitalSnapshot(hospitalWithoutIcu, "adult_icu")).toBeNull();
+  });
+
+  it("keeps demo hospital identifiers unique and bed capacities valid", () => {
+    const codes = planningDemoHospitals.map(({ hospital }) => hospital.cnesCode);
+
+    expect(new Set(codes).size).toBe(codes.length);
+    expect(planningDemoHospitals.every(({ hospital }) =>
+      Number.isInteger(hospital.beds.clinical) && hospital.beds.clinical > 0 &&
+      Number.isInteger(hospital.beds.adult_icu) && hospital.beds.adult_icu > 0,
+    )).toBe(true);
   });
 
   it("builds only attention and critical demo alerts, sorted by severity", () => {
