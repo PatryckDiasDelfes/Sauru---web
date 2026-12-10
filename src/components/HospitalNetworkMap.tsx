@@ -1,0 +1,104 @@
+import { useMemo, useState } from "react";
+import stateBoundaries from "../data/ibge/states.json";
+import { getDemoHospitalSnapshots, type DemoHospitalSnapshot } from "../application/healthNetwork/prototypeInsights";
+import type { BedType } from "../application/healthNetwork/healthNetworkRules";
+
+type Geometry = { type: "Polygon" | "MultiPolygon"; coordinates: number[][][] | number[][][][] };
+type StateFeature = { properties: { sigla: string }; geometry: Geometry };
+const state = (stateBoundaries as { features: StateFeature[] }).features.find((feature) => feature.properties.sigla === "SC");
+const palette = {
+  normal: { fill: "#2f8054", soft: "#e8f5ec", label: "Normal" },
+  attention: { fill: "#bd8500", soft: "#fff5d9", label: "Atenção" },
+  critical: { fill: "#b42318", soft: "#fff0ee", label: "Crítico" },
+};
+
+function getBounds(geometry: Geometry) {
+  let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+  const polygons: number[][][][] = geometry.type === "Polygon" ? [geometry.coordinates as number[][][]] : geometry.coordinates as number[][][][];
+  for (const polygon of polygons) for (const ring of polygon) for (const point of ring) {
+    minX = Math.min(minX, point[0]); maxX = Math.max(maxX, point[0]);
+    minY = Math.min(minY, point[1]); maxY = Math.max(maxY, point[1]);
+  }
+  return { minX, maxX, minY, maxY };
+}
+
+function makeOutline(geometry: Geometry, bounds: ReturnType<typeof getBounds>) {
+  const width = 440, height = 520, padding = 28;
+  const longitudeFactor = Math.cos(((bounds.minY + bounds.maxY) / 2) * Math.PI / 180);
+  const geoWidth = (bounds.maxX - bounds.minX) * longitudeFactor;
+  const geoHeight = bounds.maxY - bounds.minY;
+  const scale = Math.min((width - padding * 2) / geoWidth, (height - padding * 2) / geoHeight);
+  const offsetX = (width - geoWidth * scale) / 2;
+  const offsetY = (height - geoHeight * scale) / 2;
+  const project = (longitude: number, latitude: number) => ({
+    x: offsetX + (longitude - bounds.minX) * longitudeFactor * scale,
+    y: height - offsetY - (latitude - bounds.minY) * scale,
+  });
+  const polygons: number[][][][] = geometry.type === "Polygon" ? [geometry.coordinates as number[][][]] : geometry.coordinates as number[][][][];
+  const path = polygons.flatMap((polygon) => polygon.map((ring) =>
+    ring.map((point, index) => {
+      const projected = project(point[0], point[1]);
+      return (index === 0 ? "M" : "L") + projected.x.toFixed(2) + "," + projected.y.toFixed(2);
+    }).join(" ") + " Z",
+  )).join(" ");
+  return { path, project };
+}
+
+function HospitalDetails({ hospital }: { hospital: DemoHospitalSnapshot }) {
+  const tone = palette[hospital.status];
+  return <div className="hospital-map-detail" style={{ borderColor: tone.fill }}>
+    <div className="hospital-map-detail-top"><span className="hospital-status-dot" style={{ background: tone.fill }} /><span>{tone.label}</span><small>{hospital.healthRegionName}</small></div>
+    <h3>{hospital.name}</h3>
+    <div className="hospital-map-kpis">
+      <span><small>OCUPAÇÃO</small><b>{hospital.occupancyPercent.toFixed(1).replace(".", ",")}%</b></span>
+      <span><small>OCUPADOS</small><b>{hospital.occupiedBeds}/{hospital.totalBeds}</b></span>
+      <span><small>DISPONÍVEIS</small><b>{hospital.availableBeds}</b></span>
+    </div>
+    <p>Identificador e localização fictícios para demonstração. Não representam estabelecimento CNES real nem disponibilidade operacional.</p>
+  </div>;
+}
+
+export function HospitalNetworkMap({ bedType: initialBedType = "clinical" }: { bedType?: BedType }) {
+  const [bedType, setBedType] = useState<BedType>(initialBedType);
+  const hospitals = useMemo(() => getDemoHospitalSnapshots(bedType), [bedType]);
+  const [selectedCode, setSelectedCode] = useState(hospitals[0]?.cnesCode ?? "");
+  const selected = hospitals.find((hospital) => hospital.cnesCode === selectedCode) ?? hospitals[0];
+  const geometry = state?.geometry;
+  const bounds = geometry ? getBounds(geometry) : null;
+  const map = geometry && bounds ? makeOutline(geometry, bounds) : null;
+
+  return <section className="hospital-network-layout">
+    <div className="hospital-network-main">
+      <div className="hospital-network-controls">
+        <div><h3>Rede hospitalar demonstrativa</h3><p>Selecione o tipo de leito para atualizar os marcadores e indicadores.</p></div>
+        <label className="select-wrap"><span>Tipo de leito</span><select value={bedType} onChange={(event) => { setBedType(event.target.value as BedType); setSelectedCode(hospitals[0]?.cnesCode ?? ""); }}><option value="clinical">Leitos clínicos</option><option value="adult_icu">UTI adulto</option></select></label>
+      </div>
+      <div className="hospital-network-map-frame">
+        {map ? <svg viewBox="0 0 440 520" role="img" aria-label="Mapa ilustrativo de Santa Catarina com hospitais fictícios">
+          <defs><linearGradient id="hospital-state-fill" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stopColor="#edf3ed" /><stop offset="100%" stopColor="#dce8dd" /></linearGradient></defs>
+          <path d={map.path} fill="url(#hospital-state-fill)" stroke="#78917e" strokeWidth="2.2" fillRule="evenodd" strokeLinejoin="round" />
+          <text x="220" y="22" textAnchor="middle" fill="#53675a" fontSize="10" fontWeight="800" letterSpacing="2">SANTA CATARINA</text>
+          {hospitals.map((hospital) => {
+            const point = map.project(hospital.longitude, hospital.latitude);
+            const color = palette[hospital.status].fill;
+            const active = hospital.cnesCode === selected?.cnesCode;
+            return <g key={hospital.cnesCode} role="button" tabIndex={0} aria-label={hospital.name + ", " + hospital.occupancyPercent.toFixed(1) + "% de ocupação"} aria-pressed={active} onClick={() => setSelectedCode(hospital.cnesCode)} onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") setSelectedCode(hospital.cnesCode); }} style={{ cursor: "pointer", outline: "none" }}>
+              <circle cx={point.x} cy={point.y} r={active ? 16 : 12} fill={color} stroke="#fff" strokeWidth={active ? 4 : 3} />
+              {active && <circle cx={point.x} cy={point.y} r="21" fill="none" stroke="#ff5f00" strokeWidth="2" />}
+              <text x={point.x} y={point.y + 4} textAnchor="middle" fill="#fff" fontSize="10" fontWeight="800">{hospital.cnesCode.slice(-1)}</text>
+            </g>;
+          })}
+        </svg> : <div className="demo-note">Geometria de Santa Catarina indisponível.</div>}
+        <div className="hospital-map-legend">{Object.entries(palette).map(([key, tone]) => <span key={key}><i style={{ background: tone.fill }} />{tone.label}</span>)}</div>
+      </div>
+      <div className="hospital-map-list">
+        {hospitals.map((hospital) => <button key={hospital.cnesCode} className={hospital.cnesCode === selected?.cnesCode ? "selected" : ""} onClick={() => setSelectedCode(hospital.cnesCode)}>
+          <span className="hospital-status-dot" style={{ background: palette[hospital.status].fill }} />
+          <span><b>{hospital.name.replace("Hospital de origem · ", "Origem · ").replace("Hospital receptor · ", "Receptor · ")}</b><small>{hospital.occupiedBeds}/{hospital.totalBeds} ocupados</small></span>
+          <strong>{hospital.occupancyPercent.toFixed(0)}%</strong>
+        </button>)}
+      </div>
+    </div>
+    {selected && <HospitalDetails hospital={selected} />}
+  </section>;
+}
