@@ -80,7 +80,7 @@ export function HospitalNetworkMap({ bedType: initialBedType = "clinical" }: { b
         </div>
       </div>
       <div className="hospital-network-map-frame">
-        {map ? <svg viewBox="0 0 440 520" role="img" aria-label="Mapa ilustrativo de Santa Catarina com nomes de hospitais reais e dados operacionais simulados">
+        {map ? <svg viewBox="0 0 440 520" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Mapa ilustrativo de Santa Catarina com nomes de hospitais reais e dados operacionais simulados">
           <defs><linearGradient id="hospital-state-fill" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stopColor="#edf3ed" /><stop offset="100%" stopColor="#dce8dd" /></linearGradient></defs>
           <path d={map.path} fill="url(#hospital-state-fill)" stroke="#78917e" strokeWidth="2.2" fillRule="evenodd" strokeLinejoin="round" />
           <text x="220" y="22" textAnchor="middle" fill="#53675a" fontSize="10" fontWeight="800" letterSpacing="2">SANTA CATARINA</text>
