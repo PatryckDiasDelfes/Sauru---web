@@ -38,7 +38,7 @@ function App() {
   const content = (() => {
     switch (page) {
       case "overview":
-        return <Desafio11OverviewPage selectedCode={selectedCode} openCity={openCity} setPage={setPage} />;
+        return <OverviewPage onNavigate={setPage} />;
       case "map":
         return <Desafio11MapPage selectedCode={selectedCode} selectCity={selectCity} openCity={(code) => openCity(code, "cities")} />;
       case "cities":
@@ -48,7 +48,11 @@ function App() {
       case "forecasts":
         return <Desafio11ForecastPage selectedCode={selectedCode} selectCity={selectCity} />;
       case "planning":
-        return <Desafio11PlanningPage />;
+        return <Desafio11PlanningPage initialIntent={planningIntent} />;
+      case "assistant":
+        return <AssistantPage onStartPlanning={(intent) => { setPlanningIntent(intent); setPage("planning"); }} />;
+      case "alerts":
+        return <AlertsPage onNavigate={setPage} />;
       case "data":
         return <DataPage />;
     }
