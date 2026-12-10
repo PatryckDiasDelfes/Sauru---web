@@ -1,7 +1,6 @@
 # Matriz de entregas — SAURU
 
 Atualizado em 10/12/2026. Esta matriz separa o que existe no protótipo, o que foi acrescentado nesta branch e o que depende de dados ou validação externa.
-
 | Entrega | Estado | Evidência / limite |
 |---|---|---|
 | Protótipo web com módulos integrados | Implementado | Visão executiva, mapa, previsões, municípios, planejamento, assistente, alertas e dados |
@@ -25,28 +24,14 @@ Atualizado em 10/12/2026. Esta matriz separa o que existe no protótipo, o que f
 | Tour guiado | Implementado nesta branch | Percorre os módulos e apresenta finalidade e limites |
 | Relatório executivo | Implementado nesta branch | Impressão do navegador para salvar em PDF; sem serviço externo |
 | Explicação de previsão | Implementado nesta branch | Expõe requisitos de dados diários e mantém previsão indisponível sem cobertura adequada |
-| Visão executiva | Implementado nesta branch | Separa indicadores SIH/SUS e ocupação hospitalar fictícia; inclui alertas, mapa e comparação regional descritiva |
-| Mapa hospitalar interativo | Implementado nesta branch | Marcadores fictícios, filtro por tipo de leito e painel de detalhes; não representa CNES real |
-| Central de alertas | Implementado nesta branch | Filtros locais por gravidade e tipo de leito, derivados das fixtures |
-| Assistente em linguagem natural | Protótipo determinístico | Parser local por palavras-chave; sem LLM externo e com revisão humana obrigatória |
-| Perfis de cenários | Implementado nesta branch | Cenário-base, pressão regional e capacidade limitada; valores continuam editáveis |
-| Tour guiado | Implementado nesta branch | Percorre os módulos e apresenta finalidade e limites |
-| Relatório executivo | Implementado nesta branch | Impressão do navegador para salvar em PDF; sem serviço externo |
-| Explicação de previsão | Implementado nesta branch | Expõe requisitos de dados diários e mantém previsão indisponível sem cobertura adequada |
 | Região-piloto | Pendente de definição operacional | Não fixar município/região sem concordância da equipe e dados compatíveis |
 | Recomendações operacionais | Pendente | Exigem dados verificados e validação humana, clínica, regulatória e logística |
-
 ## Próximos insumos necessários
-
 1. Arquivos oficiais agregados/anonimizados do SINAN dengue por município e semana epidemiológica, incluindo ano, data de extração e indicação de preliminar/final.
 2. Arquivos CNES de leitos e estabelecimentos com competência identificável.
 3. Layout/dicionário de cada arquivo e decisão de quais indicadores entram no MVP.
 4. Fonte confirmada de capacidade operacional/disponibilidade ou declaração explícita de que esses campos não serão exibidos.
 5. Definição da região-piloto pela equipe do projeto.
-
 ## Segurança de interpretação
-
 A aplicação é apoio à análise e planejamento. Não é sistema de regulação de leitos, não realiza triagem clínica e não deve emitir ordem automática de transferência. Ausência de informação é desconhecida, não zero.
-
-
 Detalhes das novas experiências e limites: [docs/PROTOTYPE_EXPERIENCE.md](PROTOTYPE_EXPERIENCE.md).
