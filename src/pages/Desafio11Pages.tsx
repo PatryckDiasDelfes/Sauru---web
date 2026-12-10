@@ -11,7 +11,7 @@ import {
   type HospitalRegistration,
 } from "../application/healthNetwork/healthNetworkRules";
 import { planningDemoHospitals, type PlanningDemoHospital } from "../data/healthNetwork/planningDemoData";
-import { buildPlanningReportCsv, validatePlanningInputs } from "../application/healthNetwork/planningPresentation";
+import { buildPlanningReportCsv, calculateAutomaticTransferQuantity, validatePlanningInputs } from "../application/healthNetwork/planningPresentation";
 import {
   getAdmissionsSeries,
   getDesafio11Coverage,
@@ -424,8 +424,7 @@ export function Desafio11PlanningPage() {
     setDistribution(null);
     try {
       if (sourceStatus !== "critical") throw new Error("O planejamento automático é acionado para uma origem em situação Crítica, acima de 85% de ocupação.");
-      const targetOccupied = planningGoal === "at_75" ? Math.floor(totalBeds * 0.75) : Math.ceil(totalBeds * 0.85) - 1;
-      const recommendedTransfers = Math.max(0, sourceOccupied - targetOccupied);
+      const recommendedTransfers = calculateAutomaticTransferQuantity(sourceOccupied, totalBeds, planningGoal);
       if (recommendedTransfers === 0) throw new Error("A origem já está dentro da faixa escolhida. Não há transferência automática necessária.");
       const validationError = validatePlanningInputs({
         bedType, incomingBeds: recommendedTransfers, sourceOccupied, sourceTotal: totalBeds,
@@ -493,7 +492,7 @@ export function Desafio11PlanningPage() {
         </button>
       </div>
       {planningMode === "assisted" && <div className="planning-assistant-intro">
-        <div><span className="planning-ai-kicker">ASSISTENTE DE PLANEJAMENTO · DEMONSTRAÇÃO</span><h3>Qual resultado a proposta deve buscar?</h3><p>O sistema calcula o volume necessário, aplica as regras de elegibilidade e apresenta uma proposta explicável para sua revisão.</p></div>
+        <div><span className="planning-ai-kicker">ASSISTENTE DE PLANEJAMENTO · DEMONSTRAÇÃO</span><h3>Qual resultado a proposta deve buscar?</h3><p>O sistema calcula o volume necessário, aplica as regras de elegibilidade e apresenta uma proposta explicável para sua revisão. Neste protótipo, a “IA” é um motor demonstrativo determinístico, sem conexão com um modelo externo.</p><ul className="planning-assistant-rules"><li>Prioriza hospitais da mesma região de saúde e do mesmo tipo de leito.</li><li>Somente destinos em status Normal, mantendo ocupação abaixo de 85% após receber pacientes.</li><li>Ordena por distância em linha reta, usa até três destinos e explica pacientes não alocados.</li></ul></div>
         <label><span>Objetivo da distribuição</span><select value={planningGoal} onChange={(event) => { setPlanningGoal(event.target.value as "below_85" | "at_75"); setDistribution(null); setError(""); }}><option value="below_85">Reduzir a origem para abaixo de 85%</option><option value="at_75">Buscar ocupação de até 75% na origem</option></select></label>
       </div>}
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: 14, marginTop: 18 }}>
