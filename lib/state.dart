@@ -10,6 +10,8 @@ class AgentChatMessage {
   final List<AgentToolTrace> toolsExecuted;
   final AgentSuggestedAction? suggestedAction;
   final bool guardrailApplied;
+  final List<String> followUpSuggestions;
+  final AgentSuggestedRegion? suggestedRegionSwitch;
 
   const AgentChatMessage({
     required this.isUser,
@@ -19,6 +21,8 @@ class AgentChatMessage {
     this.toolsExecuted = const [],
     this.suggestedAction,
     this.guardrailApplied = false,
+    this.followUpSuggestions = const [],
+    this.suggestedRegionSwitch,
   });
 }
 
@@ -57,6 +61,8 @@ class AppState extends ChangeNotifier {
   String? statusMessage;
 
   final List<AgentChatMessage> agentMessages = [];
+  AgentConversationContext? agentConversationContext;
+  bool agentIsLocalMode = false;
 
   AppState({SauruApiClient? apiClient}) : api = apiClient ?? HttpSauruApiClient() {
     api.onUnauthorized = _handleUnauthorized;
@@ -178,6 +184,8 @@ class AppState extends ChangeNotifier {
     governance = null;
     decisions = const [];
     agentMessages.clear();
+    agentConversationContext = null;
+    agentIsLocalMode = false;
     authError = 'Sessão encerrada. Faça login novamente para continuar.';
     notifyListeners();
   }
@@ -238,6 +246,8 @@ class AppState extends ChangeNotifier {
     governance = null;
     decisions = const [];
     agentMessages.clear();
+    agentConversationContext = null;
+    agentIsLocalMode = false;
     errorMessage = null;
     statusMessage = null;
     authError = null;
@@ -707,6 +717,25 @@ class AppState extends ChangeNotifier {
     }
   }
 
+  Future<void> refreshAgentStatus() async {
+    if (!canUseAssistant) return;
+    try {
+      final status = await api.getAgentStatus();
+      if (agentIsLocalMode != status.isLocalFallback) {
+        agentIsLocalMode = status.isLocalFallback;
+        notifyListeners();
+      }
+    } catch (_) {
+      // Keep current status indicator without disrupting the chat UI.
+    }
+  }
+
+  void clearAgentConversation() {
+    agentMessages.clear();
+    agentConversationContext = null;
+    notifyListeners();
+  }
+
   Future<void> sendAgentMessage(String rawText) async {
     if (!canUseAssistant) return;
     final text = rawText.trim();
@@ -723,7 +752,12 @@ class AppState extends ChangeNotifier {
         referenceMonth: referenceMonth,
         bedType: bedType,
         originMunicipalityId: selectedMunicipality?.municipalityId,
+        conversationContext: agentConversationContext,
       );
+      if (result.conversationContext != null) {
+        agentConversationContext = result.conversationContext;
+      }
+      agentIsLocalMode = !result.isLiveLlm;
       agentMessages.add(AgentChatMessage(
         isUser: false,
         text: result.reply,
@@ -732,6 +766,8 @@ class AppState extends ChangeNotifier {
         toolsExecuted: result.toolsExecuted,
         suggestedAction: result.suggestedAction,
         guardrailApplied: result.guardrailApplied,
+        followUpSuggestions: result.followUpSuggestions,
+        suggestedRegionSwitch: result.suggestedRegionSwitch,
       ));
     } on ApiException catch (e) {
       agentMessages.add(AgentChatMessage(
@@ -752,8 +788,15 @@ class AppState extends ChangeNotifier {
   }
 
   Future<void> applySuggestedAction(AgentSuggestedAction action) async {
-    if (!hasModule(AppModules.planning, selectedRegionId)) return;
+    final targetRegion = (action.regionId != null && action.regionId!.isNotEmpty)
+        ? action.regionId!
+        : selectedRegionId;
+    if (!hasModule(AppModules.planning, targetRegion)) return;
     var needsOverviewReload = false;
+    if (targetRegion != selectedRegionId) {
+      selectedRegionId = targetRegion;
+      needsOverviewReload = true;
+    }
     if (action.bedType.isNotEmpty && action.bedType != bedType) {
       bedType = action.bedType;
       needsOverviewReload = true;

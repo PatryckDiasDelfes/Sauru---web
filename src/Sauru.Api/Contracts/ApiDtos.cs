@@ -311,8 +311,34 @@ public record DataGovernanceResponse(
     [property: JsonPropertyName("aviso_transparencia")] string TransparencyNotice);
 
 // ============================================================================
-// Intelligent Agent (Function Calling / Tool Use)
+// Intelligent Agent (Function Calling / Tool Use & Deterministic Engine)
 // ============================================================================
+
+public record MunicipalityLookupDto(
+    [property: JsonPropertyName("municipio_id")] string MunicipalityId,
+    [property: JsonPropertyName("nome")] string Name,
+    [property: JsonPropertyName("regiao_saude_id")] string HealthRegionId,
+    [property: JsonPropertyName("regiao_saude_nome")] string HealthRegionName,
+    [property: JsonPropertyName("macrorregiao_nome")] string MacroRegionName);
+
+public record AgentSuggestedRegionDto(
+    [property: JsonPropertyName("regiao_id")] string RegionId,
+    [property: JsonPropertyName("nome")] string Name);
+
+public record AgentStatusResponse(
+    [property: JsonPropertyName("mode")] string Mode,
+    [property: JsonPropertyName("llm_configured")] bool LlmConfigured);
+
+public record AgentConversationContextDto(
+    [property: JsonPropertyName("ultima_intencao")] string? LastIntent = null,
+    [property: JsonPropertyName("ultima_regiao_id")] string? LastRegionId = null,
+    [property: JsonPropertyName("ultima_origem_id")] string? LastOriginId = null,
+    [property: JsonPropertyName("ultimo_destino_id")] string? LastDestinationId = null,
+    [property: JsonPropertyName("ultimo_tipo_leito")] string? LastBedType = null,
+    [property: JsonPropertyName("ultima_qtd_leitos")] int? LastBedCount = null,
+    [property: JsonPropertyName("ultimo_mes_referencia")] string? LastReferenceMonth = null,
+    [property: JsonPropertyName("ultimos_receptores_ids")] IReadOnlyList<string>? LastReceiverIds = null,
+    [property: JsonPropertyName("ultimo_horizonte_dias")] int? LastForecastHorizonDays = null);
 
 public record AgentSuggestedActionDto(
     [property: JsonPropertyName("origem_id")] string OriginId,
@@ -321,7 +347,8 @@ public record AgentSuggestedActionDto(
     [property: JsonPropertyName("destino_nome")] string DestinationName,
     [property: JsonPropertyName("tipo_leito")] string BedType,
     [property: JsonPropertyName("qtd_leitos")] int BedCount,
-    [property: JsonPropertyName("mes_referencia")] string ReferenceMonth);
+    [property: JsonPropertyName("mes_referencia")] string ReferenceMonth,
+    [property: JsonPropertyName("regiao_id")] string? RegionId = null);
 
 public record AgentToolTraceDto(
     [property: JsonPropertyName("tool")] string Tool,
@@ -333,14 +360,18 @@ public record AgentChatRequest(
     [property: JsonPropertyName("regiao_id")] string? RegionId = null,
     [property: JsonPropertyName("mes_referencia")] string? ReferenceMonth = null,
     [property: JsonPropertyName("tipo_leito")] string? BedType = null,
-    [property: JsonPropertyName("municipio_origem_id")] string? OriginMunicipalityId = null);
+    [property: JsonPropertyName("municipio_origem_id")] string? OriginMunicipalityId = null,
+    [property: JsonPropertyName("contexto_conversa")] AgentConversationContextDto? ConversationContext = null);
 
 public record AgentChatResponse(
     [property: JsonPropertyName("reply")] string Reply,
     [property: JsonPropertyName("mode")] string Mode,
     [property: JsonPropertyName("tools_executed")] IReadOnlyList<AgentToolTraceDto> ToolsExecuted,
     [property: JsonPropertyName("suggested_action")] AgentSuggestedActionDto? SuggestedAction,
-    [property: JsonPropertyName("guardrail_applied")] bool GuardrailApplied);
+    [property: JsonPropertyName("guardrail_applied")] bool GuardrailApplied,
+    [property: JsonPropertyName("sugestoes_proximas")] IReadOnlyList<string>? FollowUpSuggestions = null,
+    [property: JsonPropertyName("troca_ambiente_sugerida")] AgentSuggestedRegionDto? SuggestedRegionSwitch = null,
+    [property: JsonPropertyName("contexto_conversa")] AgentConversationContextDto? ConversationContext = null);
 
 // ============================================================================
 // Granular Permissions, Users Management & Audit Trail

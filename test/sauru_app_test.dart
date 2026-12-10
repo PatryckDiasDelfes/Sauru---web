@@ -7,6 +7,7 @@ import 'package:sauru/data.dart';
 import 'package:sauru/main.dart';
 import 'package:sauru/services/api_client.dart';
 import 'package:sauru/theme.dart';
+import 'package:sauru/widgets/charts.dart';
 
 void main() {
   group('DTO JSON parsing (AGENTS.md §2 & ApiDtos.cs)', () {
@@ -289,6 +290,36 @@ void main() {
       expect(agent.suggestedAction!.destinationId, '420900');
       expect(agent.suggestedAction!.bedCount, 2);
       expect(agent.guardrailApplied, isFalse);
+      expect(agent.followUpSuggestions, isEmpty);
+      expect(agent.suggestedRegionSwitch, isNull);
+    });
+
+    test('parses AgentChatResult multi-turn context, follow-up chips, and cross-CIR region switch hint', () {
+      final result = AgentChatResult.fromJson({
+        'reply': 'Videira está em 83,3% (Atenção).',
+        'mode': 'local_fallback',
+        'tools_executed': [],
+        'suggested_action': null,
+        'guardrail_applied': false,
+        'sugestoes_proximas': ['Previsão de 7 dias para Videira', 'E em leito clínico?'],
+        'troca_ambiente_sugerida': {'regiao_id': '42009', 'nome': 'Alto Vale do Rio do Peixe'},
+        'contexto_conversa': {
+          'ultima_intencao': 'MunicipalityStatusDetail',
+          'ultima_regiao_id': '42009',
+          'ultima_origem_id': '421930',
+          'ultimo_tipo_leito': 'uti_adulto',
+          'ultima_qtd_leitos': 2,
+          'ultimos_receptores_ids': ['420900'],
+        },
+      });
+
+      expect(result.followUpSuggestions, ['Previsão de 7 dias para Videira', 'E em leito clínico?']);
+      expect(result.suggestedRegionSwitch, isNotNull);
+      expect(result.suggestedRegionSwitch!.regionId, '42009');
+      expect(result.conversationContext, isNotNull);
+      expect(result.conversationContext!.lastRegionId, '42009');
+      expect(result.conversationContext!.lastBedCount, 2);
+      expect(result.conversationContext!.toJson()['ultima_origem_id'], '421930');
     });
 
     test('parses LoginResult and ManagerProfile with regiao_padrao, permissions, functions, and PT-BR role labels', () {
@@ -587,12 +618,16 @@ void main() {
       await tester.tap(find.byKey(const Key('login_submit_button')));
       await tester.pumpAndSettle();
 
-      // 2. OverviewPage shows Critical Overload Alert at top (RN-06) and CNES source badge (RN-10)
+      // 2. OverviewPage shows Critical Overload Alert at top (RN-06), CNES source badge (RN-10), and territory names on map
       expect(find.text('Visão geral da rede'), findsOneWidget);
       expect(find.textContaining('Campos Novos'), findsWidgets);
       expect(find.textContaining('90,0%'), findsWidgets);
       expect(find.text('Crítico'), findsWidgets);
       expect(find.textContaining('CNES'), findsWidgets);
+      expect(tester.widget<HealthMap>(find.byType(HealthMap)).showLabels, isTrue);
+      expect(find.byKey(const Key('header_profile_button')), findsNothing);
+      expect(find.byKey(const Key('sidebar_profile_button')), findsOneWidget);
+      expect(find.byKey(const Key('logout_button')), findsOneWidget);
 
       // 3. Navigate to PlanningPage via alert CTA or sidebar
       await tester.tap(find.byKey(const Key('alert_simulate_button_420360')));
@@ -639,9 +674,13 @@ void main() {
       // Origin dropped from 90,0% to 70,0% after approval
       expect(find.textContaining('70,0%'), findsWidgets);
 
-      // 6. Open AgentDrawer, send prompt, verify tools & mode badge, and apply suggestion to simulation
+      // 6. Open AgentDrawer, send prompt, verify top-only local mode badge, collapsed tools toggle, and apply suggestion
       await tester.tap(find.byKey(const Key('open_agent_drawer_button')));
       await tester.pumpAndSettle();
+
+      // Local mode badge appears ONCE at the top of the drawer (API LLM offline) and NOT inside chat bubbles
+      expect(find.byKey(const Key('agent_local_mode_badge')), findsOneWidget);
+      expect(find.textContaining('Modo local'), findsOneWidget);
 
       expect(find.byKey(const Key('agent_input_field')), findsOneWidget);
       await tester.enterText(
@@ -651,12 +690,30 @@ void main() {
       await tester.tap(find.byKey(const Key('agent_send_button')));
       await tester.pumpAndSettle();
 
+      // Still only ONE local mode indicator (at the top of the tab, never repeated per message)
+      expect(find.textContaining('Modo local'), findsOneWidget);
+      // Tools are collapsed by default to keep Q&A as the main focus; tapping toggle expands them
+      expect(find.text('consultar_previsao_regional'), findsNothing);
+      final toggleTools = find.byKey(const Key('toggle_tools_button')).last;
+      await tester.ensureVisible(toggleTools);
+      await tester.tap(toggleTools);
+      await tester.pumpAndSettle();
       expect(find.textContaining('consultar_previsao_regional'), findsWidgets);
       expect(find.textContaining('buscar_municipios_receptores'), findsWidgets);
       expect(find.textContaining('simular_transferencia'), findsWidgets);
-      expect(find.textContaining('Modo local'), findsWidgets);
 
-      final applyBtn = find.byKey(const Key('apply_agent_action_button'));
+      // Follow-up chip appears and tapping it sends conversationContext on turn 2
+      final chip0 = find.byKey(const Key('agent_followup_chip_0'));
+      await tester.ensureVisible(chip0);
+      await tester.tap(chip0);
+      await tester.pumpAndSettle();
+      expect(fakeApi.lastAgentConversationContext, isNotNull);
+      expect(fakeApi.lastAgentConversationContext!.lastOriginId, '420360');
+      expect(find.byKey(const Key('clear_agent_chat_button')), findsOneWidget);
+      // Even after 2 assistant messages, the local mode badge still appears ONLY ONCE at the top
+      expect(find.textContaining('Modo local'), findsOneWidget);
+
+      final applyBtn = find.byKey(const Key('apply_agent_action_button')).last;
       await tester.ensureVisible(applyBtn);
       await tester.tap(applyBtn);
       await tester.pumpAndSettle();
@@ -807,7 +864,7 @@ void main() {
       expect(find.byKey(const Key('planning_decision_permission_notice')), findsOneWidget);
     });
 
-    testWidgets('ManagerProfileDialog opened from sidebar/header manages users and granular permissions without extra sidebar route',
+    testWidgets('ManagerProfileDialog opened exclusively from sidebar manages users and granular permissions without extra sidebar route',
         (tester) async {
       tester.view.physicalSize = const Size(1440, 1080);
       tester.view.devicePixelRatio = 1.0;
@@ -925,14 +982,13 @@ void main() {
       expect(fakeApi.bulkCalls, 1);
       expect(fakeApi.lastBulkGrant, isTrue);
 
-      // Close dialog and verify header avatar also opens it
+      // Close dialog and verify profile/logout buttons remain exclusively in sidebar (absent from header)
       await tester.tap(find.byKey(const Key('profile_dialog_close')));
       await tester.pumpAndSettle();
       expect(find.byKey(const Key('profile_tab_account')), findsNothing);
-
-      await tester.tap(find.byKey(const Key('header_profile_button')));
-      await tester.pumpAndSettle();
-      expect(find.byKey(const Key('profile_tab_account')), findsOneWidget);
+      expect(find.byKey(const Key('header_profile_button')), findsNothing);
+      expect(find.byKey(const Key('sidebar_profile_button')), findsOneWidget);
+      expect(find.byKey(const Key('logout_button')), findsOneWidget);
     });
 
     testWidgets('Data-only user auto-lands on Dados e indicadores without calling forbidden overview or decisions endpoints',
@@ -958,7 +1014,7 @@ void main() {
       expect(fakeApi.decisionsQueryCalls, 0);
     });
 
-    testWidgets('Smartphone layout (390x844) renders all 6 screens, AgentDrawer, and header profile dialog without overflow',
+    testWidgets('Smartphone layout (390x844) renders all 6 screens, AgentDrawer, and sidebar profile/logout without overflow',
         (tester) async {
       tester.view.physicalSize = const Size(390, 844);
       tester.view.devicePixelRatio = 1.0;
@@ -972,8 +1028,19 @@ void main() {
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
 
-      // Header avatar button opens ManagerProfileDialog directly on mobile
-      await tester.tap(find.byKey(const Key('header_profile_button')));
+      // Profile and logout are absent from the mobile header and live exclusively inside the sidebar drawer
+      expect(find.byKey(const Key('header_profile_button')), findsNothing);
+      expect(find.byKey(const Key('sidebar_profile_button')), findsNothing);
+      expect(find.byKey(const Key('logout_button')), findsNothing);
+
+      // Open mobile drawer and verify profile card + logout button render cleanly and open ManagerProfileDialog
+      await tester.tap(find.byIcon(Icons.menu));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('sidebar_profile_button')), findsOneWidget);
+      expect(find.byKey(const Key('logout_button')), findsOneWidget);
+      expect(tester.takeException(), isNull);
+
+      await tester.tap(find.byKey(const Key('sidebar_profile_button')));
       await tester.pumpAndSettle();
       expect(find.byKey(const Key('profile_tab_account')), findsOneWidget);
       expect(find.byKey(const Key('profile_tab_users')), findsOneWidget);
@@ -1015,6 +1082,34 @@ void main() {
       expect(find.byKey(const Key('agent_input_field')), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
+
+    testWidgets('AgentDrawer hides model badge completely when live LLM API is active', (tester) async {
+      tester.view.physicalSize = const Size(1440, 1080);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+
+      final fakeApi = FakeSauruApiClient()..agentMode = 'llm';
+      await tester.pumpWidget(SauruApp(apiClient: fakeApi));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byKey(const Key('login_submit_button')));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byKey(const Key('open_agent_drawer_button')));
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const Key('agent_local_mode_badge')), findsNothing);
+      expect(find.textContaining('Modo local'), findsNothing);
+      expect(find.textContaining('LLM ao vivo'), findsNothing);
+
+      await tester.enterText(find.byKey(const Key('agent_input_field')), 'Qual município com maior lotação?');
+      await tester.tap(find.byKey(const Key('agent_send_button')));
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const Key('agent_local_mode_badge')), findsNothing);
+      expect(find.textContaining('Modo local'), findsNothing);
+      expect(find.textContaining('LLM ao vivo'), findsNothing);
+    });
   });
 }
 
@@ -1043,6 +1138,8 @@ class FakeSauruApiClient implements SauruApiClient {
   bool? lastCopyMerge;
   int bulkCalls = 0;
   bool? lastBulkGrant;
+  String agentMode = 'local_fallback';
+  AgentConversationContext? lastAgentConversationContext;
   final List<TransferDecisionRecord> decisions = [];
 
   int _activeUserId = 1;
@@ -1615,44 +1712,65 @@ class FakeSauruApiClient implements SauruApiClient {
       );
 
   @override
+  Future<AgentStatus> getAgentStatus() async => AgentStatus(
+        mode: agentMode,
+        llmConfigured: agentMode == 'llm',
+      );
+
+  @override
   Future<AgentChatResult> sendAgentMessage({
     required String message,
     String? regionId,
     String? referenceMonth,
     String? bedType,
     String? originMunicipalityId,
-  }) async =>
-      const AgentChatResult(
-        reply: 'Recomendo transferir 3 leitos de UTI Adulto de Campos Novos para Joaçaba (37,5 km), mantendo o destino abaixo de 85,0%.',
-        mode: 'local_fallback',
-        toolsExecuted: [
-          AgentToolTrace(
-            tool: 'consultar_previsao_regional',
-            argumentsJson: '{"regiao_id":"42008","mes_referencia":"2026-06"}',
-            summary: 'Campos Novos identificado como ponto prioritário na CIR 42008.',
-          ),
-          AgentToolTrace(
-            tool: 'buscar_municipios_receptores',
-            argumentsJson: '{"municipio_origem_id":"420360","tipo_leito":"uti_adulto"}',
-            summary: 'Joaçaba disponível a 37,5 km em faixa Normal.',
-          ),
-          AgentToolTrace(
-            tool: 'simular_transferencia',
-            argumentsJson: '{"origem_id":"420360","destino_id":"420900","tipo_leito":"uti_adulto","qtd_leitos":3}',
-            summary: 'Simulação segura confirmada (< 85%).',
-          ),
-        ],
-        suggestedAction: AgentSuggestedAction(
-          originId: '420360',
-          originName: 'Campos Novos',
-          destinationId: '420900',
-          destinationName: 'Joaçaba',
-          bedType: BedTypes.adultIcu,
-          bedCount: 3,
-          referenceMonth: '2026-06',
+    AgentConversationContext? conversationContext,
+  }) async {
+    lastAgentConversationContext = conversationContext;
+    return AgentChatResult(
+      reply: 'Recomendo transferir 3 leitos de UTI Adulto de Campos Novos para Joaçaba (37,5 km), mantendo o destino abaixo de 85,0%.',
+      mode: agentMode,
+      toolsExecuted: const [
+        AgentToolTrace(
+          tool: 'consultar_previsao_regional',
+          argumentsJson: '{"regiao_id":"42008","mes_referencia":"2026-06"}',
+          summary: 'Campos Novos identificado como ponto prioritário na CIR 42008.',
         ),
-        guardrailApplied: false,
-      );
+        AgentToolTrace(
+          tool: 'buscar_municipios_receptores',
+          argumentsJson: '{"municipio_origem_id":"420360","tipo_leito":"uti_adulto"}',
+          summary: 'Joaçaba disponível a 37,5 km em faixa Normal.',
+        ),
+        AgentToolTrace(
+          tool: 'simular_transferencia',
+          argumentsJson: '{"origem_id":"420360","destino_id":"420900","tipo_leito":"uti_adulto","qtd_leitos":3}',
+          summary: 'Simulação segura confirmada (< 85%).',
+        ),
+      ],
+      suggestedAction: AgentSuggestedAction(
+        originId: '420360',
+        originName: 'Campos Novos',
+        destinationId: '420900',
+        destinationName: 'Joaçaba',
+        bedType: BedTypes.adultIcu,
+        bedCount: 3,
+        referenceMonth: '2026-06',
+        regionId: '42008',
+      ),
+      guardrailApplied: false,
+      followUpSuggestions: ['E se forem 4 leitos?', 'E nos leitos clínicos?'],
+      conversationContext: AgentConversationContext(
+        lastIntent: 'RecommendTransfer',
+        lastRegionId: '42008',
+        lastOriginId: '420360',
+        lastDestinationId: '420900',
+        lastBedType: BedTypes.adultIcu,
+        lastBedCount: 3,
+        lastReferenceMonth: '2026-06',
+        lastReceiverIds: ['420900'],
+      ),
+    );
+  }
 
   @override
   Future<List<UserSummary>> listUsers() async => [

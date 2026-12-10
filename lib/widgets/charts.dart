@@ -405,6 +405,7 @@ class HealthMap extends StatelessWidget {
   final String? selectedHub;
   final ValueChanged<String> onSelectHub;
   final bool large;
+  final bool showLabels;
 
   const HealthMap({
     super.key,
@@ -412,6 +413,7 @@ class HealthMap extends StatelessWidget {
     required this.selectedHub,
     required this.onSelectHub,
     this.large = false,
+    this.showLabels = true,
   });
 
   static final shapes = {
@@ -455,7 +457,7 @@ class HealthMap extends StatelessWidget {
             cursor: SystemMouseCursors.click,
             child: CustomPaint(
               size: Size.infinite,
-              painter: _MapPainter(byHub, selectedHub, large),
+              painter: _MapPainter(byHub, selectedHub, large, showLabels),
             ),
           ),
         );
@@ -468,8 +470,9 @@ class _MapPainter extends CustomPainter {
   final Map<String, MacroTerritoryStatus> byHub;
   final String? selectedHub;
   final bool large;
+  final bool showLabels;
 
-  _MapPainter(this.byHub, this.selectedHub, this.large);
+  _MapPainter(this.byHub, this.selectedHub, this.large, this.showLabels);
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -508,16 +511,17 @@ class _MapPainter extends CustomPainter {
       );
     }
 
-    if (large) {
+    if (showLabels || large) {
       for (final e in HealthMap.labels.entries) {
+        final active = e.key == selectedHub;
         final territory = byHub[e.key];
-        final rateLabel = territory != null ? ' ${fmtPercent(territory.occupancyRate)}' : '';
+        final rateLabel = large && territory != null ? ' ${fmtPercent(territory.occupancyRate)}' : '';
         final tp = TextPainter(
           text: TextSpan(
             text: '${e.key}$rateLabel',
-            style: const TextStyle(
+            style: TextStyle(
               color: Colors.white,
-              fontSize: 11,
+              fontSize: large ? 11 : 11.5,
               fontWeight: FontWeight.w700,
             ),
           ),
@@ -535,7 +539,19 @@ class _MapPainter extends CustomPainter {
           Rect.fromLTWH(dx, dy, pillW, pillH),
           const Radius.circular(8),
         );
-        canvas.drawRRect(rect, Paint()..color = const Color(0xCC1C2620));
+        canvas.drawRRect(
+          rect,
+          Paint()..color = active ? C.green : const Color(0xCC1C2620),
+        );
+        if (active) {
+          canvas.drawRRect(
+            rect,
+            Paint()
+              ..color = Colors.white.withValues(alpha: .85)
+              ..style = PaintingStyle.stroke
+              ..strokeWidth = 1.2,
+          );
+        }
         tp.paint(canvas, Offset(dx + padH, dy + padV));
       }
     }
@@ -545,6 +561,7 @@ class _MapPainter extends CustomPainter {
   bool shouldRepaint(_MapPainter oldDelegate) =>
       oldDelegate.selectedHub != selectedHub ||
       oldDelegate.large != large ||
+      oldDelegate.showLabels != showLabels ||
       oldDelegate.byHub != byHub;
 }
 

@@ -50,12 +50,14 @@ abstract class SauruApiClient {
   Future<List<TransferDecisionRecord>> getTransferDecisions({String? regionId});
   Future<DemoResetResult> resetDemo();
   Future<DataGovernance> getDataGovernance({String? month});
+  Future<AgentStatus> getAgentStatus();
   Future<AgentChatResult> sendAgentMessage({
     required String message,
     String? regionId,
     String? referenceMonth,
     String? bedType,
     String? originMunicipalityId,
+    AgentConversationContext? conversationContext,
   });
 
   // Users & Granular Permissions
@@ -355,12 +357,19 @@ class HttpSauruApiClient implements SauruApiClient {
   }
 
   @override
+  Future<AgentStatus> getAgentStatus() async {
+    final json = await _get('/agent/status') as Map<String, dynamic>;
+    return AgentStatus.fromJson(json);
+  }
+
+  @override
   Future<AgentChatResult> sendAgentMessage({
     required String message,
     String? regionId,
     String? referenceMonth,
     String? bedType,
     String? originMunicipalityId,
+    AgentConversationContext? conversationContext,
   }) async {
     final json = await _post('/agent/chat', body: {
       'message': message,
@@ -368,6 +377,7 @@ class HttpSauruApiClient implements SauruApiClient {
       if (referenceMonth != null) 'mes_referencia': referenceMonth,
       if (bedType != null) 'tipo_leito': bedType,
       if (originMunicipalityId != null) 'municipio_origem_id': originMunicipalityId,
+      if (conversationContext != null) 'contexto_conversa': conversationContext.toJson(),
     }) as Map<String, dynamic>;
     return AgentChatResult.fromJson(json);
   }

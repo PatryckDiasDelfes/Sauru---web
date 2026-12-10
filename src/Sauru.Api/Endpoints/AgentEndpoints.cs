@@ -9,6 +9,22 @@ public class AgentEndpoints : ICarterModule
 {
     public void AddRoutes(IEndpointRouteBuilder app)
     {
+        app.MapGet("/agent/status", async (
+                CurrentUser currentUser,
+                AccessControlService accessControl,
+                IConfiguration configuration,
+                CancellationToken ct) =>
+            {
+                await accessControl.EnsureHasFunctionAsync(currentUser.Id, AppFunctions.UseAssistantAgent, ct);
+                var llmConfigured = !string.IsNullOrWhiteSpace(configuration["Llm:ApiKey"]?.Trim());
+                return Results.Ok(new AgentStatusResponse(
+                    Mode: llmConfigured ? "llm" : "local_fallback",
+                    LlmConfigured: llmConfigured));
+            })
+            .RequireAuthorization()
+            .WithTags("Agent")
+            .WithSummary("Informa se o Assistente IA está operando via LLM ao vivo ou em modo local determinístico");
+
         app.MapPost("/agent/chat", async (
                 AgentChatRequest request,
                 CurrentUser currentUser,
@@ -28,7 +44,9 @@ public class AgentEndpoints : ICarterModule
                 if (!string.IsNullOrWhiteSpace(request.OriginMunicipalityId))
                     await accessControl.EnsureHasRegionAccessForMunicipalityAsync(currentUser.Id, request.OriginMunicipalityId, ct);
 
-                return Results.Ok(await orchestrator.ChatAsync(request, ct));
+                var allowedRegions = await accessControl.GetAccessibleRegionCodesAsync(currentUser.Id, ct);
+
+                return Results.Ok(await orchestrator.ChatAsync(request, allowedRegions, ct));
             })
             .RequireAuthorization()
             .WithTags("Agent")

@@ -200,6 +200,7 @@ class OverviewPage extends StatelessWidget {
               territories: overview.territoryMap,
               selectedHub: s.activeTerritoryHub,
               onSelectHub: (hub) => s.selectTerritoryHub(hub),
+              showLabels: true,
             ),
             const SizedBox(height: 10),
             const _MapScale(),

@@ -243,6 +243,26 @@ public class HealthRepository(NpgsqlDataSource dataSource)
                 cancellationToken: ct));
     }
 
+    public async Task<IReadOnlyList<MunicipalityLookupDto>> GetMunicipalityCatalogAsync(
+        CancellationToken ct = default)
+    {
+        const string sql = """
+            SELECT m.ibge6 AS MunicipalityId,
+                   m.name AS Name,
+                   m.health_region_code AS HealthRegionId,
+                   m.health_region_name AS HealthRegionName,
+                   m.macro_region_name AS MacroRegionName
+              FROM sauru.municipality m
+             ORDER BY m.name
+            """;
+
+        await using var conn = await _dataSource.OpenConnectionAsync(ct);
+        var rows = await conn.QueryAsync<MunicipalityLookupDto>(
+            new CommandDefinition(sql, cancellationToken: ct));
+
+        return rows.ToList();
+    }
+
     public async Task<IReadOnlyList<MunicipalitySnapshotRow>> GetRegionMunicipalitySnapshotsAsync(
         string regionId,
         string bedType,

@@ -30,6 +30,10 @@ public interface IForecastService
         string? bedType = null,
         string? month = null,
         CancellationToken ct = default);
+
+    Task<IReadOnlyList<MunicipalityLookupDto>> GetMunicipalityCatalogAsync(
+        CancellationToken ct = default) =>
+        Task.FromResult<IReadOnlyList<MunicipalityLookupDto>>([]);
 }
 
 public class ForecastService(
@@ -72,6 +76,10 @@ public class ForecastService(
         var effectiveMonth = OccupancyCalculator.NormalizeReferenceMonth(month, DefaultMonth);
         return await _repository.GetRegionsAsync(effectiveBedType, effectiveMonth, ct);
     }
+
+    public Task<IReadOnlyList<MunicipalityLookupDto>> GetMunicipalityCatalogAsync(
+        CancellationToken ct = default) =>
+        _repository.GetMunicipalityCatalogAsync(ct);
 
     public async Task<RegionalOverviewResponse> GetRegionalOverviewAsync(
         string regionId,

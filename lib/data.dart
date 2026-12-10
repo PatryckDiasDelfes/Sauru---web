@@ -1292,6 +1292,89 @@ class DataGovernance {
       );
 }
 
+class AgentStatus {
+  final String mode;
+  final bool llmConfigured;
+
+  const AgentStatus({
+    required this.mode,
+    required this.llmConfigured,
+  });
+
+  factory AgentStatus.fromJson(Map<String, dynamic> json) => AgentStatus(
+        mode: _toString(json['mode'], 'local_fallback'),
+        llmConfigured: _toBool(json['llm_configured']),
+      );
+
+  bool get isLocalFallback => mode != 'llm' && mode != 'live';
+}
+
+class AgentSuggestedRegion {
+  final String regionId;
+  final String name;
+
+  const AgentSuggestedRegion({
+    required this.regionId,
+    required this.name,
+  });
+
+  factory AgentSuggestedRegion.fromJson(Map<String, dynamic> json) => AgentSuggestedRegion(
+        regionId: _toString(json['regiao_id']),
+        name: _toString(json['nome']),
+      );
+}
+
+class AgentConversationContext {
+  final String? lastIntent;
+  final String? lastRegionId;
+  final String? lastOriginId;
+  final String? lastDestinationId;
+  final String? lastBedType;
+  final int? lastBedCount;
+  final String? lastReferenceMonth;
+  final List<String> lastReceiverIds;
+  final int? lastForecastHorizonDays;
+
+  const AgentConversationContext({
+    this.lastIntent,
+    this.lastRegionId,
+    this.lastOriginId,
+    this.lastDestinationId,
+    this.lastBedType,
+    this.lastBedCount,
+    this.lastReferenceMonth,
+    this.lastReceiverIds = const [],
+    this.lastForecastHorizonDays,
+  });
+
+  factory AgentConversationContext.fromJson(Map<String, dynamic> json) => AgentConversationContext(
+        lastIntent: _toNullableString(json['ultima_intencao']),
+        lastRegionId: _toNullableString(json['ultima_regiao_id']),
+        lastOriginId: _toNullableString(json['ultima_origem_id']),
+        lastDestinationId: _toNullableString(json['ultimo_destino_id']),
+        lastBedType: _toNullableString(json['ultimo_tipo_leito']),
+        lastBedCount: json['ultima_qtd_leitos'] is num ? (json['ultima_qtd_leitos'] as num).toInt() : null,
+        lastReferenceMonth: _toNullableString(json['ultimo_mes_referencia']),
+        lastReceiverIds: (json['ultimos_receptores_ids'] as List<dynamic>? ?? const [])
+            .map((e) => e.toString())
+            .where((e) => e.isNotEmpty)
+            .toList(),
+        lastForecastHorizonDays: json['ultimo_horizonte_dias'] is num ? (json['ultimo_horizonte_dias'] as num).toInt() : null,
+      );
+
+  Map<String, dynamic> toJson() => {
+        if (lastIntent != null) 'ultima_intencao': lastIntent,
+        if (lastRegionId != null) 'ultima_regiao_id': lastRegionId,
+        if (lastOriginId != null) 'ultima_origem_id': lastOriginId,
+        if (lastDestinationId != null) 'ultimo_destino_id': lastDestinationId,
+        if (lastBedType != null) 'ultimo_tipo_leito': lastBedType,
+        if (lastBedCount != null) 'ultima_qtd_leitos': lastBedCount,
+        if (lastReferenceMonth != null) 'ultimo_mes_referencia': lastReferenceMonth,
+        if (lastReceiverIds.isNotEmpty) 'ultimos_receptores_ids': lastReceiverIds,
+        if (lastForecastHorizonDays != null) 'ultimo_horizonte_dias': lastForecastHorizonDays,
+      };
+}
+
 class AgentSuggestedAction {
   final String originId;
   final String originName;
@@ -1300,6 +1383,7 @@ class AgentSuggestedAction {
   final String bedType;
   final int bedCount;
   final String referenceMonth;
+  final String? regionId;
 
   const AgentSuggestedAction({
     required this.originId,
@@ -1309,6 +1393,7 @@ class AgentSuggestedAction {
     required this.bedType,
     required this.bedCount,
     required this.referenceMonth,
+    this.regionId,
   });
 
   factory AgentSuggestedAction.fromJson(Map<String, dynamic> json) => AgentSuggestedAction(
@@ -1319,6 +1404,7 @@ class AgentSuggestedAction {
         bedType: _toString(json['tipo_leito'], BedTypes.adultIcu),
         bedCount: _toInt(json['qtd_leitos']),
         referenceMonth: _toString(json['mes_referencia'], '2026-06'),
+        regionId: _toNullableString(json['regiao_id']),
       );
 }
 
@@ -1346,6 +1432,9 @@ class AgentChatResult {
   final List<AgentToolTrace> toolsExecuted;
   final AgentSuggestedAction? suggestedAction;
   final bool guardrailApplied;
+  final List<String> followUpSuggestions;
+  final AgentSuggestedRegion? suggestedRegionSwitch;
+  final AgentConversationContext? conversationContext;
 
   const AgentChatResult({
     required this.reply,
@@ -1353,6 +1442,9 @@ class AgentChatResult {
     required this.toolsExecuted,
     this.suggestedAction,
     required this.guardrailApplied,
+    this.followUpSuggestions = const [],
+    this.suggestedRegionSwitch,
+    this.conversationContext,
   });
 
   factory AgentChatResult.fromJson(Map<String, dynamic> json) => AgentChatResult(
@@ -1363,6 +1455,16 @@ class AgentChatResult {
             ? AgentSuggestedAction.fromJson(json['suggested_action'] as Map<String, dynamic>)
             : null,
         guardrailApplied: _toBool(json['guardrail_applied']),
+        followUpSuggestions: (json['sugestoes_proximas'] as List<dynamic>? ?? const [])
+            .map((e) => e.toString())
+            .where((e) => e.trim().isNotEmpty)
+            .toList(),
+        suggestedRegionSwitch: json['troca_ambiente_sugerida'] is Map<String, dynamic>
+            ? AgentSuggestedRegion.fromJson(json['troca_ambiente_sugerida'] as Map<String, dynamic>)
+            : null,
+        conversationContext: json['contexto_conversa'] is Map<String, dynamic>
+            ? AgentConversationContext.fromJson(json['contexto_conversa'] as Map<String, dynamic>)
+            : null,
       );
 
   bool get isLiveLlm => mode == 'llm' || mode == 'live';

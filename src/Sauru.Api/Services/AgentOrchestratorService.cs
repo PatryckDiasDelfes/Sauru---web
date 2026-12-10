@@ -6,6 +6,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using Sauru.Api.Contracts;
 using Sauru.Api.Infra;
+using Sauru.Api.Services.DeterministicAgent;
 
 namespace Sauru.Api.Services;
 
@@ -40,8 +41,14 @@ public class AgentOrchestratorService(
     private string DefaultMonth => _configuration["Sauru:DefaultMonth"] ?? "2026-06";
     private string DefaultBedType => _configuration["Sauru:DefaultBedType"] ?? BedTypes.AdultIcu;
 
+    public Task<AgentChatResponse> ChatAsync(
+        AgentChatRequest request,
+        CancellationToken ct = default) =>
+        ChatAsync(request, allowedRegionCodes: null, ct);
+
     public async Task<AgentChatResponse> ChatAsync(
         AgentChatRequest request,
+        IReadOnlyCollection<string>? allowedRegionCodes,
         CancellationToken ct = default)
     {
         if (request is null || string.IsNullOrWhiteSpace(request.Message))
@@ -53,15 +60,21 @@ public class AgentOrchestratorService(
         var originMunicipalityId = string.IsNullOrWhiteSpace(request.OriginMunicipalityId)
             ? null
             : request.OriginMunicipalityId.Trim();
+        var allowedSet = allowedRegionCodes is not null
+            ? new HashSet<string>(allowedRegionCodes, StringComparer.Ordinal)
+            : null;
 
         var apiKey = _configuration["Llm:ApiKey"]?.Trim();
         if (string.IsNullOrWhiteSpace(apiKey))
         {
             return await RunLocalFallbackAsync(
+                request.Message.Trim(),
                 regionId,
                 referenceMonth,
                 bedType,
                 originMunicipalityId,
+                request.ConversationContext,
+                allowedSet,
                 ct);
         }
 
@@ -73,6 +86,8 @@ public class AgentOrchestratorService(
                 referenceMonth,
                 bedType,
                 originMunicipalityId,
+                request.ConversationContext,
+                allowedSet,
                 apiKey,
                 ct);
         }
@@ -88,10 +103,13 @@ public class AgentOrchestratorService(
                 regionId);
 
             return await RunLocalFallbackAsync(
+                request.Message.Trim(),
                 regionId,
                 referenceMonth,
                 bedType,
                 originMunicipalityId,
+                request.ConversationContext,
+                allowedSet,
                 ct);
         }
     }
@@ -106,6 +124,8 @@ public class AgentOrchestratorService(
         string referenceMonth,
         string bedType,
         string? originMunicipalityId,
+        AgentConversationContextDto? conversationContext,
+        IReadOnlySet<string>? allowedRegionCodes,
         string apiKey,
         CancellationToken ct)
     {
@@ -210,10 +230,13 @@ public class AgentOrchestratorService(
         if (string.IsNullOrWhiteSpace(finalContent))
         {
             return await RunLocalFallbackAsync(
+                userMessage,
                 regionId,
                 referenceMonth,
                 bedType,
                 originMunicipalityId,
+                conversationContext,
+                allowedRegionCodes,
                 ct);
         }
 
@@ -560,7 +583,8 @@ public class AgentOrchestratorService(
                 DestinationName: validation.DestinationName,
                 BedType: validation.BedType,
                 BedCount: validation.BedCount,
-                ReferenceMonth: validation.ReferenceMonth);
+                ReferenceMonth: validation.ReferenceMonth,
+                RegionId: candidate.RegionId);
 
             return (canonicalAction, false, reply);
         }
@@ -582,227 +606,36 @@ public class AgentOrchestratorService(
     }
 
     // ========================================================================
-    // Deterministic Local Fallback (No LLM_API_KEY)
+    // Deterministic Local Intelligence Engine (No LLM_API_KEY or Fallback)
     // ========================================================================
 
-    private async Task<AgentChatResponse> RunLocalFallbackAsync(
+    private Task<AgentChatResponse> RunLocalFallbackAsync(
+        string userMessage,
         string regionId,
         string referenceMonth,
         string bedType,
         string? originMunicipalityId,
+        AgentConversationContextDto? conversationContext,
+        IReadOnlySet<string>? allowedRegionCodes,
         CancellationToken ct)
     {
-        var trace = new List<AgentToolTraceDto>();
-        var bedLabel = FormatBedTypeLabel(bedType);
+        var engine = new DeterministicAgentEngine(
+            _forecastService,
+            _simulationService,
+            ApplyServerGuardrailAsync,
+            BuildRegionalTrace,
+            BuildReceiversTrace,
+            BuildSimulationTrace);
 
-        // 1) consultar_previsao_regional
-        var overview = await _forecastService.GetRegionalOverviewAsync(regionId, bedType, referenceMonth, ct);
-        trace.Add(BuildRegionalTrace(overview));
-
-        MunicipalityDto? targetMunicipality = null;
-        if (!string.IsNullOrWhiteSpace(originMunicipalityId))
-        {
-            targetMunicipality = overview.Municipalities.FirstOrDefault(m =>
-                string.Equals(m.MunicipalityId, originMunicipalityId, StringComparison.OrdinalIgnoreCase));
-        }
-
-        OverloadAlertDto? targetAlert;
-        if (targetMunicipality is not null)
-        {
-            targetAlert = overview.Alerts.FirstOrDefault(a =>
-                string.Equals(a.MunicipalityId, targetMunicipality.MunicipalityId, StringComparison.OrdinalIgnoreCase));
-        }
-        else
-        {
-            targetAlert = overview.Alerts.FirstOrDefault();
-            targetMunicipality = targetAlert is not null
-                ? overview.Municipalities.FirstOrDefault(m =>
-                      string.Equals(m.MunicipalityId, targetAlert.MunicipalityId, StringComparison.OrdinalIgnoreCase))
-                  ?? overview.Municipalities.FirstOrDefault()
-                : overview.Municipalities.FirstOrDefault();
-        }
-
-        if (targetMunicipality is null)
-        {
-            var emptyReply = string.Format(
-                PtBr,
-                "A Região de Saúde {0} ({1}) não possui leitos SUS de {2} registrados na competência {3} (fonte: CNES + SIH/SUS).",
-                overview.Region.Name,
-                overview.Region.RegionId,
-                bedLabel,
-                overview.ReferenceMonth);
-
-            return new AgentChatResponse(
-                Reply: emptyReply,
-                Mode: "local_fallback",
-                ToolsExecuted: trace,
-                SuggestedAction: null,
-                GuardrailApplied: false);
-        }
-
-        // 2) buscar_municipios_receptores
-        var receivers = await _simulationService.GetReceiversAsync(
-            targetMunicipality.MunicipalityId,
-            bedType,
+        return engine.ExecuteAsync(
+            userMessage,
+            regionId,
             referenceMonth,
-            ct);
-
-        trace.Add(BuildReceiversTrace(targetMunicipality.MunicipalityId, targetMunicipality.Name, bedType, receivers));
-
-        if (targetAlert is null)
-        {
-            var topRegionalAlert = overview.Alerts.FirstOrDefault();
-            var stableReply = topRegionalAlert is not null
-                ? string.Format(
-                    PtBr,
-                    "{0} opera em faixa {1} ({2:0.0}%, {3}/{4} leitos de {5}), sem necessidade de remanejamento a partir deste município. Na região {6} ({7}, {8}), o alerta crítico ativo é {9} ({10:0.0}%, fonte: CNES + SIH/SUS).",
-                    targetMunicipality.Name,
-                    targetMunicipality.CurrentIndicator.Status,
-                    targetMunicipality.CurrentIndicator.OccupancyRate,
-                    targetMunicipality.CurrentIndicator.OccupiedBeds,
-                    targetMunicipality.CurrentIndicator.TotalBeds,
-                    bedLabel,
-                    overview.Region.Name,
-                    overview.Region.RegionId,
-                    overview.ReferenceMonth,
-                    topRegionalAlert.MunicipalityName,
-                    topRegionalAlert.CurrentIndicator.OccupancyRate)
-                : string.Format(
-                    PtBr,
-                    "Região {0} ({1}, {2}): não há alerta crítico (> 85,0%) em {3}. Ocupação regional em {4:0.0}% ({5}/{6} leitos); maior taxa em {7} ({8:0.0}%, {9}). Nenhum remanejamento preventivo é necessário no momento (fonte: CNES + SIH/SUS).",
-                    overview.Region.Name,
-                    overview.Region.RegionId,
-                    overview.ReferenceMonth,
-                    bedLabel,
-                    overview.Kpis.OccupancyRate,
-                    overview.Kpis.OccupiedBeds,
-                    overview.Kpis.TotalBeds,
-                    targetMunicipality.Name,
-                    targetMunicipality.CurrentIndicator.OccupancyRate,
-                    targetMunicipality.CurrentIndicator.Status);
-
-            return new AgentChatResponse(
-                Reply: stableReply,
-                Mode: "local_fallback",
-                ToolsExecuted: trace,
-                SuggestedAction: null,
-                GuardrailApplied: false);
-        }
-
-        var bestReceiver = receivers.FirstOrDefault(r => r.SafeReceptionCapacity > 0);
-        if (bestReceiver is null || targetMunicipality.CurrentIndicator.OccupiedBeds <= 0)
-        {
-            var noReceiverReply = string.Format(
-                PtBr,
-                "Alerta crítico em {0} ({1:0.0}% atual e {2:0.0}% projetada em 7 dias em {3}, {4}/{5} leitos). Não há município receptor em status Normal com folga segura (< 85,0%) na CIR {6} para remanejamento imediato (fonte: CNES + SIH/SUS).",
-                targetMunicipality.Name,
-                targetMunicipality.CurrentIndicator.OccupancyRate,
-                targetMunicipality.Forecast7dIndicator.OccupancyRate,
-                bedLabel,
-                targetMunicipality.CurrentIndicator.OccupiedBeds,
-                targetMunicipality.CurrentIndicator.TotalBeds,
-                overview.Region.RegionId);
-
-            return new AgentChatResponse(
-                Reply: noReceiverReply,
-                Mode: "local_fallback",
-                ToolsExecuted: trace,
-                SuggestedAction: null,
-                GuardrailApplied: false);
-        }
-
-        // 3) simular_transferencia with optimal safe bed count (keeps destination strictly < 85%)
-        var recommendedBeds = ComputeOptimalSafeBedCount(
-            targetMunicipality.CurrentIndicator,
-            targetMunicipality.Forecast7dIndicator,
-            bestReceiver.SafeReceptionCapacity);
-
-        var simulation = await _simulationService.SimulateTransferAsync(
-            new TransferSimulationRequest(
-                OriginId: targetMunicipality.MunicipalityId,
-                DestinationId: bestReceiver.MunicipalityId,
-                BedType: bedType,
-                BedCount: recommendedBeds,
-                ReferenceMonth: referenceMonth),
-            ct);
-
-        trace.Add(BuildSimulationTrace(simulation));
-
-        var candidateAction = new AgentSuggestedActionDto(
-            OriginId: simulation.OriginId,
-            OriginName: simulation.OriginName,
-            DestinationId: simulation.DestinationId,
-            DestinationName: simulation.DestinationName,
-            BedType: simulation.BedType,
-            BedCount: simulation.BedCount,
-            ReferenceMonth: simulation.ReferenceMonth);
-
-        var baseReply = simulation.Feasible
-            ? string.Format(
-                PtBr,
-                "Alerta crítico em {0} ({1:0.0}% atual, {2}/{3} leitos de {4}; projeção de 7 dias em {5:0.0}%). Recomendo simular a transferência de {6} leito(s) para {7} ({8:0.0} km, fluxo histórico de {9} internações/mês): {0} reduz para {10:0.0}% ({11}) e {7} passa de {12:0.0}% para {13:0.0}% ({14}, abaixo do limite crítico de 85,0% — RN-08). Ação simulada sujeita à aprovação do gestor (CNES + SIH/SUS).",
-                simulation.OriginName,
-                simulation.OriginBefore.OccupancyRate,
-                simulation.OriginBefore.OccupiedBeds,
-                simulation.OriginBefore.TotalBeds,
-                bedLabel,
-                targetMunicipality.Forecast7dIndicator.OccupancyRate,
-                simulation.BedCount,
-                simulation.DestinationName,
-                simulation.DistanceKm,
-                bestReceiver.HistoricalMonthlyFlow,
-                simulation.OriginAfter.OccupancyRate,
-                simulation.OriginAfter.Status,
-                simulation.DestinationBefore.OccupancyRate,
-                simulation.DestinationAfter.OccupancyRate,
-                simulation.DestinationAfter.Status)
-            : string.Format(
-                PtBr,
-                "Alerta crítico em {0} ({1:0.0}% em {2}), mas a transferência para {3} não é viável dentro do limite de segurança (< 85,0%): {4}",
-                simulation.OriginName,
-                simulation.OriginBefore.OccupancyRate,
-                bedLabel,
-                simulation.DestinationName,
-                simulation.BlockReason ?? "capacidade segura insuficiente.");
-
-        var (validatedAction, guardrailApplied, finalReply) = await ApplyServerGuardrailAsync(
-            simulation.Feasible ? candidateAction : null,
-            baseReply,
             bedType,
-            referenceMonth,
+            originMunicipalityId,
+            conversationContext,
+            allowedRegionCodes,
             ct);
-
-        return new AgentChatResponse(
-            Reply: finalReply,
-            Mode: "local_fallback",
-            ToolsExecuted: trace,
-            SuggestedAction: validatedAction,
-            GuardrailApplied: guardrailApplied);
-    }
-
-    private static int ComputeOptimalSafeBedCount(
-        BedOccupancyIndicatorDto originCurrent,
-        BedOccupancyIndicatorDto originForecast,
-        int receiverSafeCapacity)
-    {
-        var maxTransferable = Math.Min(receiverSafeCapacity, originCurrent.OccupiedBeds);
-        if (maxTransferable <= 1)
-            return Math.Max(1, maxTransferable);
-
-        // Aim to bring origin into Normal (< 75%) when currently critical, or bring forecast below 85%
-        int desired;
-        if (originCurrent.OccupancyRate > OccupancyCalculator.CriticalThreshold)
-        {
-            var targetNormalOccupied = Math.Max(0, (int)Math.Ceiling(originCurrent.TotalBeds * (OccupancyCalculator.AttentionThreshold / 100.0)) - 1);
-            desired = Math.Max(1, originCurrent.OccupiedBeds - targetNormalOccupied);
-        }
-        else
-        {
-            var targetSafeOccupied = Math.Max(0, (int)Math.Floor(originCurrent.TotalBeds * (OccupancyCalculator.CriticalThreshold / 100.0)));
-            desired = Math.Max(1, originForecast.OccupiedBeds - targetSafeOccupied);
-        }
-
-        return Math.Clamp(desired, 1, maxTransferable);
     }
 
     // ========================================================================
@@ -1050,9 +883,4 @@ public class AgentOrchestratorService(
 
         return false;
     }
-
-    private static string FormatBedTypeLabel(string bedType) =>
-        string.Equals(bedType, BedTypes.Clinical, StringComparison.OrdinalIgnoreCase)
-            ? "Clínico"
-            : "UTI Adulto";
 }

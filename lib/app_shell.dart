@@ -97,9 +97,13 @@ class _Sidebar extends StatelessWidget {
     ];
 
     return SafeArea(
-      child: Padding(
-        padding: const EdgeInsets.all(20),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      child: CustomScrollView(
+        slivers: [
+          SliverFillRemaining(
+            hasScrollBody: false,
+            child: Padding(
+              padding: const EdgeInsets.all(20),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Row(children: [
             Container(
               width: 36,
@@ -199,7 +203,9 @@ class _Sidebar extends StatelessWidget {
               key: const Key('sidebar_profile_button'),
               borderRadius: BorderRadius.circular(12),
               onTap: () {
-                if (Scaffold.maybeOf(context)?.isDrawerOpen ?? false) Navigator.pop(context);
+                if (Scaffold.maybeOf(context)?.isDrawerOpen ?? false) {
+                  Scaffold.maybeOf(context)?.closeDrawer();
+                }
                 showManagerProfileDialog(context);
               },
               child: Padding(
@@ -237,7 +243,32 @@ class _Sidebar extends StatelessWidget {
               ),
             ),
           ),
+          const SizedBox(height: 10),
+          SizedBox(
+            width: double.infinity,
+            child: OutlinedButton.icon(
+              key: const Key('logout_button'),
+              onPressed: () {
+                if (Scaffold.maybeOf(context)?.isDrawerOpen ?? false) {
+                  Scaffold.maybeOf(context)?.closeDrawer();
+                }
+                s.logout();
+              },
+              icon: const Icon(Icons.logout_rounded, size: 17),
+              label: const Text('Sair'),
+              style: OutlinedButton.styleFrom(
+                foregroundColor: Colors.white,
+                backgroundColor: Colors.white.withValues(alpha: .06),
+                side: BorderSide(color: Colors.white.withValues(alpha: .18)),
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+              ),
+            ),
+          ),
         ]),
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -329,23 +360,6 @@ class _Header extends StatelessWidget {
                             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
                           ),
                         ),
-                      _HeaderProfileAvatar(
-                        initials: s.currentUser?.initials ?? 'US',
-                        tooltip: s.canManageUsers ? 'Perfil, usuários e permissões' : 'Minha conta e acessos',
-                        onTap: () => showManagerProfileDialog(context),
-                      ),
-                      OutlinedButton.icon(
-                        key: const Key('logout_button'),
-                        onPressed: () => s.logout(),
-                        icon: const Icon(Icons.logout_rounded, size: 16),
-                        label: const Text('Sair'),
-                        style: OutlinedButton.styleFrom(
-                          foregroundColor: C.muted,
-                          backgroundColor: Colors.white,
-                          side: const BorderSide(color: C.line),
-                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
-                        ),
-                      ),
                     ],
                   ),
                 ),
@@ -388,21 +402,6 @@ class _Header extends StatelessWidget {
                       tooltip: 'Resetar demo',
                       visualDensity: VisualDensity.compact,
                     ),
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 2),
-                    child: _HeaderProfileAvatar(
-                      initials: s.currentUser?.initials ?? 'US',
-                      tooltip: s.canManageUsers ? 'Perfil, usuários e permissões' : 'Minha conta e acessos',
-                      onTap: () => showManagerProfileDialog(context),
-                    ),
-                  ),
-                  IconButton(
-                    key: const Key('logout_button'),
-                    onPressed: () => s.logout(),
-                    icon: const Icon(Icons.logout_rounded, size: 19, color: C.muted),
-                    tooltip: 'Sair',
-                    visualDensity: VisualDensity.compact,
-                  ),
                 ]),
                 const SizedBox(height: 6),
                 Row(children: [
@@ -431,44 +430,6 @@ class _Header extends StatelessWidget {
                   ),
                 ]),
               ]),
-      ),
-    );
-  }
-}
-
-class _HeaderProfileAvatar extends StatelessWidget {
-  final String initials;
-  final String tooltip;
-  final VoidCallback onTap;
-
-  const _HeaderProfileAvatar({
-    required this.initials,
-    required this.tooltip,
-    required this.onTap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Tooltip(
-      message: tooltip,
-      child: Material(
-        color: C.orange,
-        shape: const CircleBorder(),
-        clipBehavior: Clip.antiAlias,
-        child: InkWell(
-          key: const Key('header_profile_button'),
-          onTap: onTap,
-          child: SizedBox(
-            width: 34,
-            height: 34,
-            child: Center(
-              child: Text(
-                initials,
-                style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w700),
-              ),
-            ),
-          ),
-        ),
       ),
     );
   }

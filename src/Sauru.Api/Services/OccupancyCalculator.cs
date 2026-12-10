@@ -76,6 +76,16 @@ public static partial class OccupancyCalculator
         return DateTime.DaysInMonth(year, month);
     }
 
+    public static double CalculateRate(int occupiedBeds, int totalBeds)
+    {
+        var safeTotal = Math.Max(0, totalBeds);
+        if (safeTotal == 0)
+            return 0.0;
+
+        var clampedOccupied = Math.Clamp(occupiedBeds, 0, safeTotal);
+        return Math.Round(clampedOccupied * 100.0 / safeTotal, 1, MidpointRounding.AwayFromZero);
+    }
+
     public static BedOccupancyIndicatorDto BuildIndicator(
         string bedType,
         int occupiedBeds,
@@ -86,9 +96,7 @@ public static partial class OccupancyCalculator
         var safeTotal = Math.Max(0, totalBeds);
         var clampedOccupied = Math.Clamp(occupiedBeds, 0, safeTotal);
         var available = safeTotal - clampedOccupied;
-        var occupancyRate = safeTotal == 0
-            ? 0.0
-            : Math.Round(clampedOccupied * 100.0 / safeTotal, 1, MidpointRounding.AwayFromZero);
+        var occupancyRate = CalculateRate(clampedOccupied, safeTotal);
 
         return new BedOccupancyIndicatorDto(
             BedType: bedType,
