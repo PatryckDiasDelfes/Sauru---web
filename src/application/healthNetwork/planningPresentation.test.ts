@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildPlanningReportCsv, buildPlanningReportRows, validatePlanningInputs } from "./planningPresentation";
+import { buildPlanningReportCsv, buildPlanningReportRows, calculateAutomaticTransferQuantity, validatePlanningInputs } from "./planningPresentation";
 
 const valid = {
   bedType: "clinical" as const,
@@ -9,6 +9,27 @@ const valid = {
   candidateOccupancies: [50, 70, 65],
   candidateTotals: [100, 100, 100],
 };
+
+describe("automatic planning target calculation", () => {
+  it("calculates the minimum transfers to move strictly below 85%", () => {
+    expect(calculateAutomaticTransferQuantity(90, 100, "below_85")).toBe(6);
+    expect(calculateAutomaticTransferQuantity(18, 20, "below_85")).toBe(2);
+  });
+
+  it("calculates the transfer volume to reach at most 75%", () => {
+    expect(calculateAutomaticTransferQuantity(90, 100, "at_75")).toBe(15);
+    expect(calculateAutomaticTransferQuantity(18, 20, "at_75")).toBe(3);
+  });
+
+  it("returns zero when the selected target is already met", () => {
+    expect(calculateAutomaticTransferQuantity(70, 100, "below_85")).toBe(0);
+  });
+
+  it("rejects invalid capacity and occupancy values", () => {
+    expect(() => calculateAutomaticTransferQuantity(10, 0, "below_85")).toThrow(/capacidade/);
+    expect(() => calculateAutomaticTransferQuantity(101, 100, "at_75")).toThrow(/ocupação/);
+  });
+});
 
 describe("planning presentation and interaction guards", () => {
   it("accepts a valid clinical or ICU scenario snapshot", () => {

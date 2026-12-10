@@ -48,3 +48,28 @@ export function buildPlanningReportCsv(rows: PlanningReportRow[], bedTypeLabel: 
   ];
   return data.map((row) => row.map((cell) => '"' + String(cell).replace(/"/g, '""') + '"').join(";")).join("\r\n");
 }
+
+
+export type AutomaticPlanningGoal = "below_85" | "at_75";
+
+/**
+ * Returns the minimum number of occupied beds that must leave the origin
+ * to reach the selected occupancy target. This is a deterministic prototype
+ * rule, not a clinical or regulatory decision.
+ */
+export function calculateAutomaticTransferQuantity(
+  sourceOccupied: number,
+  sourceTotal: number,
+  goal: AutomaticPlanningGoal,
+): number {
+  if (!Number.isInteger(sourceTotal) || sourceTotal <= 0) {
+    throw new Error("A capacidade total da origem deve ser um inteiro maior que zero.");
+  }
+  if (!Number.isInteger(sourceOccupied) || sourceOccupied < 0 || sourceOccupied > sourceTotal) {
+    throw new Error("A ocupação da origem deve ser um inteiro entre zero e a capacidade total.");
+  }
+  const targetOccupied = goal === "at_75"
+    ? Math.floor(sourceTotal * 0.75)
+    : Math.ceil(sourceTotal * 0.85) - 1;
+  return Math.max(0, sourceOccupied - targetOccupied);
+}
