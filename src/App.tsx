@@ -1,22 +1,18 @@
-import { useState } from "react";
-import { ExecutiveOverviewPage } from "./pages/ExecutiveOverviewPage";
-import { AlertsPage } from "./pages/AlertsPage";
-import { AssistantPage } from "./pages/AssistantPage";
+import { lazy, Suspense, useState } from "react";
+
+const ExecutiveOverviewPage = lazy(() => import("./pages/ExecutiveOverviewPage").then((module) => ({ default: module.ExecutiveOverviewPage })));
+const AlertsPage = lazy(() => import("./pages/AlertsPage").then((module) => ({ default: module.AlertsPage })));
+const AssistantPage = lazy(() => import("./pages/AssistantPage").then((module) => ({ default: module.AssistantPage })));
+const DataPage = lazy(() => import("./pages/DataPage").then((module) => ({ default: module.DataPage })));
+const Desafio11CityPage = lazy(() => import("./pages/Desafio11Pages").then((module) => ({ default: module.Desafio11CityPage })));
+const Desafio11CitiesPage = lazy(() => import("./pages/Desafio11Pages").then((module) => ({ default: module.Desafio11CitiesPage })));
+const Desafio11ForecastPage = lazy(() => import("./pages/Desafio11Pages").then((module) => ({ default: module.Desafio11ForecastPage })));
+const Desafio11MapPage = lazy(() => import("./pages/Desafio11Pages").then((module) => ({ default: module.Desafio11MapPage })));
+const Desafio11PlanningPage = lazy(() => import("./pages/Desafio11Pages").then((module) => ({ default: module.Desafio11PlanningPage })));
 import { buildDemoAlerts, type PlanningIntent } from "./application/healthNetwork/prototypeInsights";
 import { AppShell } from "./layout/AppShell";
 import { nav, type Page } from "./layout/navigation";
-import { DataPage } from "./pages/DataPage";
-import {
-  Desafio11CityPage,
-  Desafio11CitiesPage,
-  Desafio11ForecastPage,
-  Desafio11MapPage,
-  Desafio11PlanningPage,
-} from "./pages/Desafio11Pages";
-import { getDesafio11Municipalities } from "./data/desafio11/desafio11Repository";
-
-const cities = getDesafio11Municipalities();
-const initialCity = cities.find((city) => city.name === "Blumenau")?.code ?? cities[0].code;
+const initialCity = "4202404";
 
 function App() {
   const [page, setPage] = useState<Page>("overview");
@@ -25,9 +21,7 @@ function App() {
   const [mobileNav, setMobileNav] = useState(false);
   const [planningIntent, setPlanningIntent] = useState<PlanningIntent | null>(null);
 
-  const selectCity = (code: string) => {
-    if (cities.some((city) => city.code === code)) setSelectedCode(code);
-  };
+  const selectCity = (code: string) => setSelectedCode(code);
   const openCity = (code: string, target: "cities" | "map" = "cities") => {
     selectCity(code);
     setPage(target);
@@ -67,7 +61,7 @@ function App() {
       onNavigate={(nextPage) => { if (nextPage !== "planning") setPlanningIntent(null); setPage(nextPage); setShowCityDetail(false); setMobileNav(false); }}
       onToggleMobileNav={() => setMobileNav((current) => !current)}
     >
-      {content}
+      <Suspense fallback={<div className="page-loading" role="status">Carregando módulo…</div>}>{content}</Suspense>
     </AppShell>
   );
 }
