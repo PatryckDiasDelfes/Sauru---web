@@ -11,6 +11,7 @@ import {
   type HospitalRegistration,
 } from "../application/healthNetwork/healthNetworkRules";
 import { planningDemoHospitals, type PlanningDemoHospital } from "../data/healthNetwork/planningDemoData";
+import { buildPlanningReportCsv, validatePlanningInputs } from "../application/healthNetwork/planningPresentation";
 import {
   getAdmissionsSeries,
   getDesafio11Coverage,
@@ -278,33 +279,74 @@ function buildDemoOccupancy(demo: PlanningDemoHospital, bedType: BedType, occupi
 }
 
 function DistributionMap({ allocations }: { allocations: ReturnType<typeof distributePatientsAcrossHospitals>["allocations"] }) {
-  const places = [planningDemoHospitals[0], ...allocations.map((allocation) => planningDemoHospitals.find((item) => item.hospital.cnesCode === allocation.hospital.cnesCode)).filter((item): item is PlanningDemoHospital => Boolean(item))];
-  const longitudes = places.map((item) => item.hospital.longitude);
-  const latitudes = places.map((item) => item.hospital.latitude);
-  const minLon = Math.min(...longitudes) - .015, maxLon = Math.max(...longitudes) + .015;
-  const minLat = Math.min(...latitudes) - .015, maxLat = Math.max(...latitudes) + .015;
-  const point = (hospital: HospitalRegistration) => ({ x: 38 + (hospital.longitude - minLon) / Math.max(.001, maxLon - minLon) * 524, y: 28 + (maxLat - hospital.latitude) / Math.max(.001, maxLat - minLat) * 250 });
-  const origin = point(planningDemoHospitals[0].hospital);
-  return <div style={{ border: "1px solid #e5e9e4", borderRadius: 14, background: "radial-gradient(#dce3dc 1px, transparent 1px) #f8faf7", backgroundSize: "18px 18px", padding: 10 }}>
-    <svg viewBox="0 0 600 320" role="img" aria-label="Mapa esquemático dos hospitais envolvidos na simulação" style={{ width: "100%", display: "block", minHeight: 230 }}>
-      {allocations.map((allocation) => {
-        const destination = planningDemoHospitals.find((item) => item.hospital.cnesCode === allocation.hospital.cnesCode);
-        if (!destination) return null;
-        const target = point(destination.hospital);
-        return <g key={allocation.hospital.cnesCode}>
-          <line x1={origin.x} y1={origin.y} x2={target.x} y2={target.y} stroke="#6f927c" strokeWidth="2.5" strokeDasharray="7 5" />
-          <text x={(origin.x + target.x) / 2} y={(origin.y + target.y) / 2 - 8} fill="#53675a" fontSize="11" textAnchor="middle">{allocation.distanceKm.toFixed(1)} km</text>
-          <circle cx={target.x} cy={target.y} r="14" fill="#24734a" stroke="white" strokeWidth="3" />
-          <text x={target.x} y={target.y + 4} textAnchor="middle" fill="white" fontSize="10" fontWeight="700">{allocation.incomingBeds}</text>
-          <text x={target.x} y={target.y + 30} textAnchor="middle" fill="#34483a" fontSize="11">{destination.hospital.name.replace("Hospital receptor · ", "")}</text>
+  const state = stateFeatures.find((feature) => feature.properties.sigla === "SC");
+  if (!state) return <div role="status" className="demo-note">A geometria estadual de Santa Catarina não está disponível.</div>;
+  const bounds = getGeometryBounds([state.geometry]);
+  const width = 600, height = 360, padding = 28;
+  const scale = Math.min((width - padding * 2) / (bounds.maxX - bounds.minX), (height - padding * 2) / (bounds.maxY - bounds.minY));
+  const offsetX = (width - (bounds.maxX - bounds.minX) * scale) / 2;
+  const offsetY = (height - (bounds.maxY - bounds.minY) * scale) / 2;
+  const project = (longitude: number, latitude: number) => ({ x: offsetX + (longitude - bounds.minX) * scale, y: height - offsetY - (latitude - bounds.minY) * scale });
+  const polygons: number[][][][] = state.geometry.type === "Polygon" ? [state.geometry.coordinates as number[][][]] : state.geometry.coordinates as number[][][][];
+  const outline = polygons.flatMap((polygon) => polygon.map((ring) => ring.map((coordinate, index) => {
+    const point = project(coordinate[0], coordinate[1]);
+    return `${index === 0 ? "M" : "L"}${point.x.toFixed(2)},${point.y.toFixed(2)}`;
+  }).join(" ") + " Z")).join(" ");
+  const source = planningDemoHospitals[0].hospital;
+  const origin = project(source.longitude, source.latitude);
+  const destinations = allocations.map((allocation) => ({
+    allocation,
+    hospital: planningDemoHospitals.find((item) => item.hospital.cnesCode === allocation.hospital.cnesCode)?.hospital,
+  })).filter((item): item is { allocation: typeof allocations[number]; hospital: HospitalRegistration } => Boolean(item.hospital));
+  return <div style={{ border: "1px solid #e5e9e4", borderRadius: 14, background: "#f7faf7", padding: 10 }}>
+    <svg viewBox="0 0 600 360" role="img" aria-label="Mapa geográfico de Santa Catarina com marcadores ilustrativos dos hospitais do cenário" style={{ width: "100%", display: "block", minHeight: 230 }}>
+      <path d={outline} fill="#e2ebe2" stroke="#78917e" strokeWidth="2" fillRule="evenodd" />
+      <text x="300" y="30" textAnchor="middle" fill="#53675a" fontSize="13" fontWeight="700">SANTA CATARINA</text>
+      {destinations.map(({ allocation, hospital }) => {
+        const target = project(hospital.longitude, hospital.latitude);
+        return <g key={hospital.cnesCode}>
+          <line x1={origin.x} y1={origin.y} x2={target.x} y2={target.y} stroke="#6f927c" strokeWidth="2.2" strokeDasharray="6 5" />
+          <circle cx={target.x} cy={target.y} r="12" fill="#24734a" stroke="#fff" strokeWidth="3" />
+          <text x={target.x} y={target.y + 4} textAnchor="middle" fill="#fff" fontSize="10" fontWeight="700">{allocation.incomingBeds}</text>
+          <text x={target.x + 13} y={target.y - 10} fill="#294533" fontSize="10">{hospital.name.replace("Hospital receptor · ", "")}</text>
         </g>;
       })}
-      <circle cx={origin.x} cy={origin.y} r="16" fill="#b42318" stroke="white" strokeWidth="3" />
-      <text x={origin.x} y={origin.y + 4} textAnchor="middle" fill="white" fontSize="11" fontWeight="700">O</text>
-      <text x={origin.x} y={origin.y - 25} textAnchor="middle" fill="#8f251d" fontSize="12" fontWeight="700">Origem</text>
+      <circle cx={origin.x} cy={origin.y} r="14" fill="#b42318" stroke="#fff" strokeWidth="3" />
+      <text x={origin.x} y={origin.y + 4} textAnchor="middle" fill="#fff" fontSize="10" fontWeight="700">O</text>
+      <text x={origin.x + 14} y={origin.y + 22} fill="#8f251d" fontSize="11" fontWeight="700">Origem</text>
     </svg>
-    <div style={{ display: "flex", flexWrap: "wrap", gap: 14, fontSize: 11, color: "#68736c", padding: "0 8px 6px" }}><span><b style={{ color: "#b42318" }}>●</b> Origem</span><span><b style={{ color: "#24734a" }}>●</b> Destinos selecionados</span><span>Linha tracejada: distância em linha reta</span></div>
+    <div style={{ display: "flex", flexWrap: "wrap", gap: 14, fontSize: 11, color: "#68736c", padding: "0 8px 6px" }}><span><b style={{ color: "#b42318" }}>●</b> Origem</span><span><b style={{ color: "#24734a" }}>●</b> Destinos</span><span>Contorno: malha geográfica estadual</span></div>
+    <p style={{ margin: "4px 8px 8px", color: "#7b857d", fontSize: 10 }}>Os marcadores representam hospitais fictícios e posições ilustrativas; não indicam unidades reais. As linhas não representam rotas rodoviárias.</p>
   </div>;
+}
+
+function PlanningVisualReport({ allocations, sourceOccupied, sourceTotal, distributed, bedTypeLabel }: {
+  allocations: ReturnType<typeof distributePatientsAcrossHospitals>["allocations"];
+  sourceOccupied: number;
+  sourceTotal: number;
+  distributed: number;
+  bedTypeLabel: string;
+}) {
+  const rows = [
+    { name: "Hospital de origem", before: sourceOccupied, after: sourceOccupied - distributed, total: sourceTotal },
+    ...allocations.map((item) => ({ name: item.hospital.name.replace("Hospital receptor · ", ""), before: item.occupiedBedsBefore, after: item.occupiedBedsAfter, total: item.hospital.beds[item.bedType] })),
+  ];
+  return <article style={{ marginTop: 18, padding: 16, border: "1px solid #e5e9e4", borderRadius: 12 }}>
+    <div className="panel-head" style={{ padding: 0, marginBottom: 14 }}><div><h3 style={{ margin: 0 }}>Relatório visual do cenário</h3><p>{bedTypeLabel} · ocupação comparada antes e depois da simulação.</p></div></div>
+    <div style={{ display: "grid", gap: 14 }}>
+      {rows.map((row) => <div key={row.name} style={{ display: "grid", gap: 6 }}>
+        <div style={{ display: "flex", justifyContent: "space-between", gap: 8, fontSize: 12 }}><b>{row.name}</b><span style={{ color: "#657168" }}>{row.before}/{row.total} → {row.after}/{row.total}</span></div>
+        <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr) 48px", alignItems: "center", gap: 8 }}>
+          <div aria-label={`${row.name}: ocupação antes ${(row.before / row.total * 100).toFixed(1)}%, depois ${(row.after / row.total * 100).toFixed(1)}%`} style={{ display: "grid", gap: 4 }}>
+            <div style={{ height: 9, borderRadius: 99, background: "#edf0ec", overflow: "hidden" }}><div style={{ width: Math.min(100, row.before / row.total * 100) + "%", height: "100%", background: "#a8b2aa", borderRadius: 99 }} /></div>
+            <div style={{ height: 9, borderRadius: 99, background: "#edf0ec", overflow: "hidden" }}><div style={{ width: Math.min(100, row.after / row.total * 100) + "%", height: "100%", background: row.after / row.total > .85 ? "#b42318" : row.after / row.total >= .75 ? "#bd8500" : "#24734a", borderRadius: 99 }} /></div>
+          </div>
+          <span style={{ color: "#657168", fontSize: 10 }}>Antes<br/>Depois</span>
+        </div>
+      </div>)}
+    </div>
+    <div style={{ display: "flex", flexWrap: "wrap", gap: 12, marginTop: 12, fontSize: 10, color: "#68736c" }}><span>■ Antes</span><span style={{ color: "#24734a" }}>■ Depois: Normal</span><span style={{ color: "#bd8500" }}>■ Atenção</span><span style={{ color: "#b42318" }}>■ Crítico</span></div>
+  </article>;
 }
 
 const PLANNING_HISTORY_KEY = "sauru.planning.simulation-history.v1";
@@ -343,7 +385,12 @@ export function Desafio11PlanningPage() {
     setError("");
     setDistribution(null);
     try {
-      if (!Number.isInteger(incomingBeds) || incomingBeds < 1) throw new Error("Informe uma quantidade inteira de pacientes maior que zero.");
+      const validationError = validatePlanningInputs({
+        bedType, incomingBeds, sourceOccupied, sourceTotal: totalBeds,
+        candidateOccupancies,
+        candidateTotals: planningDemoHospitals.slice(1).map((demo) => demo.hospital.beds[bedType]),
+      });
+      if (validationError) throw new Error(validationError);
       const result = calculateDistribution(incomingBeds);
       setDistribution(result);
       const entry: PlanningHistoryEntry = {
@@ -365,12 +412,11 @@ export function Desafio11PlanningPage() {
 
   const exportCsv = () => {
     if (!distribution) return;
-    const rows = [
-      ["Hospital", "Tipo de leito", "Pacientes recebidos", "Distância em km", "Ocupação antes", "Ocupação depois", "Status após"],
-      ...distribution.allocations.map((item) => [item.hospital.name, bedTypeLabel, String(item.incomingBeds), item.distanceKm.toFixed(2).replace(".", ","), String(item.occupiedBedsBefore), item.occupancyPercentAfter.toFixed(2).replace(".", ",") + "%", "Normal"]),
-      ["Pacientes não distribuídos", bedTypeLabel, String(distribution.unallocatedBeds), "", "", "", ""],
-    ];
-    const csv = rows.map((row) => row.map((cell) => '"' + String(cell).replace(/"/g, '""') + '"').join(";")).join("\r\n");
+    const rows = distribution.allocations.map((item) => ({
+      hospital: item.hospital.name, received: item.incomingBeds, before: item.occupiedBedsBefore,
+      after: item.occupiedBedsAfter, total: item.hospital.beds[bedType], distanceKm: item.distanceKm,
+    }));
+    const csv = buildPlanningReportCsv(rows, bedTypeLabel, distribution.unallocatedBeds);
     const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
     const anchor = document.createElement("a"); anchor.href = url; anchor.download = "sauru-planejamento-realocacao.csv"; anchor.click(); URL.revokeObjectURL(url);
   };
@@ -461,6 +507,7 @@ export function Desafio11PlanningPage() {
       <article className="panel" style={{ padding: 22 }}>
         <div className="panel-head"><div><h2>Plano de distribuição</h2><p>Alocação pelos hospitais elegíveis mais próximos, respeitando o limite de 85%.</p></div><div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}><button className="outline-btn" onClick={exportCsv}>Exportar CSV</button><button className="outline-btn" onClick={() => window.print()}>Imprimir / PDF</button></div></div>
         <div className="metric-grid" style={{ marginTop: 14 }}><Metric label="Pacientes solicitados" value={String(incomingBeds)} note="Transferência simulada" /><Metric label="Distribuídos" value={String(incomingBeds - distribution.unallocatedBeds)} note="Entre até 3 destinos" /><Metric label="Sem destino" value={String(distribution.unallocatedBeds)} note="Capacidade insuficiente" /><Metric label="Hospitais receptores" value={String(distribution.allocations.length)} note="Elegíveis por distância" /><Metric label="Ocupação da origem após" value={((sourceOccupied - (incomingBeds - distribution.unallocatedBeds)) / totalBeds * 100).toFixed(1).replace(".", ",") + "%"} note={(sourceOccupied - (incomingBeds - distribution.unallocatedBeds)) + " de " + totalBeds + " leitos ocupados"} /></div>
+        <PlanningVisualReport allocations={distribution.allocations} sourceOccupied={sourceOccupied} sourceTotal={totalBeds} distributed={incomingBeds - distribution.unallocatedBeds} bedTypeLabel={bedTypeLabel} />
         <article style={{ marginTop: 18, padding: 16, border: "1px solid #dce5dc", borderRadius: 12, background: "#f8fbf8" }}>
           <div className="panel-head" style={{ padding: 0, marginBottom: 12 }}><div><h3 style={{ margin: 0 }}>Impacto da realocação</h3><p>Comparação da ocupação de cada unidade antes e depois da simulação.</p></div></div>
           <div style={{ display: "grid", gap: 10 }}>
@@ -507,7 +554,7 @@ export function Desafio11PlanningPage() {
         </div>
         {distribution.unallocatedBeds > 0 && <div role="alert" style={{ marginTop: 14, padding: 14, borderRadius: 10, background: "#fff0ee", color: "#9d2c22" }}><b>Capacidade insuficiente:</b> {distribution.unallocatedBeds} pacientes não puderam ser distribuídos sem relaxar os critérios.</div>}
       </article>
-      {distribution.allocations.length > 0 && <article className="panel" style={{ padding: 22 }}><div className="panel-head"><div><h2>Mapa esquemático da distribuição</h2><p>Posições ilustrativas com coordenadas fictícias.</p></div></div><DistributionMap allocations={distribution.allocations} /></article>}
+      {distribution.allocations.length > 0 && <article className="panel" style={{ padding: 22 }}><div className="panel-head"><div><h2>Mapa de Santa Catarina · cenário ilustrativo</h2><p>Contorno geográfico estadual e posições fictícias dos hospitais.</p></div></div><DistributionMap allocations={distribution.allocations} /></article>}
     </section>}
 
     <section className="panel" style={{ padding: 22, marginBottom: 20 }}>
