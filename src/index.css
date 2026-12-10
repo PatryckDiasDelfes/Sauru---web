@@ -602,3 +602,7 @@ button:disabled {
   body { background: #fff !important; }
   .panel, .executive-metric { break-inside: avoid; box-shadow: none !important; }
 }
+
+.hospital-map-filters { display: flex; align-items: flex-end; gap: 8px; }
+.hospital-map-filters .select-wrap { min-width: 132px; }
+@media (max-width: 760px) { .hospital-map-filters { width: 100%; } .hospital-map-filters .select-wrap { flex: 1; min-width: 0; } }
