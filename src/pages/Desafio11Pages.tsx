@@ -370,6 +370,7 @@ export function Desafio11PlanningPage() {
   const [candidateOccupancies, setCandidateOccupancies] = useState([50, 70, 65]);
   const [distribution, setDistribution] = useState<ReturnType<typeof distributePatientsAcrossHospitals> | null>(null);
   const [error, setError] = useState("");
+  const [planningNotice, setPlanningNotice] = useState("");
   const [history, setHistory] = useState<PlanningHistoryEntry[]>(() => {
     try { const stored = localStorage.getItem(PLANNING_HISTORY_KEY); return stored ? (JSON.parse(stored) as PlanningHistoryEntry[]).slice(0, 10) : []; }
     catch { return []; }
@@ -396,6 +397,7 @@ export function Desafio11PlanningPage() {
   const runSimulation = () => {
     setPlanningMode("manual");
     setError("");
+    setPlanningNotice("");
     setDistribution(null);
     try {
       const validationError = validatePlanningInputs({
@@ -421,6 +423,7 @@ export function Desafio11PlanningPage() {
 
   const runAutomaticPlanning = () => {
     setError("");
+    setPlanningNotice("");
     setDistribution(null);
     try {
       if (sourceStatus !== "critical") throw new Error("O planejamento automático é acionado para uma origem em situação Crítica, acima de 85% de ocupação.");
@@ -442,14 +445,14 @@ export function Desafio11PlanningPage() {
       };
       setHistory((current) => [entry, ...current].slice(0, 10));
       if (result.unallocatedBeds > 0) setError(`O plano identificou ${recommendedTransfers} transferência(s) necessárias, mas ${result.unallocatedBeds} não encontraram destino elegível. Nenhuma regra de segurança foi flexibilizada.`);
-      else setError("Plano automático gerado. Revise os destinos, as justificativas e o impacto antes de considerar qualquer decisão.");
+      else setPlanningNotice("Plano automático gerado. Revise os destinos, as justificativas e o impacto antes de considerar qualquer decisão.");
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Não foi possível gerar o planejamento automático.");
     }
   };
 
   const resetSimulation = () => {
-    setPlanningMode("manual"); setPlanningGoal("below_85");
+    setPlanningMode("manual"); setPlanningGoal("below_85"); setPlanningNotice("");
     setBedType("clinical"); setSourceOccupied(90); setCandidateOccupancies([50, 70, 65]); setIncomingBeds(20); setDistribution(null); setError("");
   };
 
@@ -545,6 +548,7 @@ export function Desafio11PlanningPage() {
       </div>
       <div className="planning-actions" style={{ display: "flex", flexWrap: "wrap", gap: 10, marginTop: 20 }}><button className="primary-btn" onClick={planningMode === "manual" ? runSimulation : runAutomaticPlanning}>{planningMode === "manual" ? "Calcular distribuição" : "Gerar plano automático"} <Icon name="arrow" /></button><button className="outline-btn" onClick={resetSimulation}>Restaurar cenário</button></div>
       {error && <div role="alert" className="demo-note" style={{ marginTop: 16 }}><Icon name="info" /><span>{error}</span></div>}
+      {planningNotice && <div role="status" className="planning-success-note">{planningNotice}</div>}
     </section>
 
     <section className="panel" style={{ padding: 22, marginBottom: 20 }}>
