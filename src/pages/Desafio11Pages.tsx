@@ -463,7 +463,7 @@ export function Desafio11PlanningPage() {
   };
 
   const resetSimulation = () => {
-    setPlanningMode("manual"); setPlanningGoal("below_85"); setPlanningNotice("");
+    setPlanningMode("manual"); setPlanningGoal("below_85"); setScenarioPreset("baseline"); setPlanningNotice("");
     setBedType("clinical"); setSourceOccupied(90); setCandidateOccupancies([50, 70, 65]); setIncomingBeds(20); setDistribution(null); setError("");
   };
 
