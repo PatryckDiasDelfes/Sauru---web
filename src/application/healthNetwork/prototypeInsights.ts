@@ -1,6 +1,6 @@
 import { classifyOccupancy, occupancyPercent, type BedType, type OccupancyStatus } from "./healthNetworkRules";
 import type { Desafio11City } from "../../data/desafio11/desafio11Repository";
-import { planningDemoHospitals } from "../../data/healthNetwork/planningDemoData";
+import { planningDemoHospitals, type PlanningDemoHospital } from "../../data/healthNetwork/planningDemoData";
 
 export interface DemoHospitalSnapshot {
   cnesCode: string;
@@ -47,25 +47,37 @@ export interface PlanningIntent {
   matchedSignals: string[];
 }
 
+export function createDemoHospitalSnapshot(
+  demo: PlanningDemoHospital,
+  bedType: BedType,
+): DemoHospitalSnapshot | null {
+  const totalBeds = demo.hospital.beds[bedType];
+  if (!Number.isInteger(totalBeds) || totalBeds <= 0) return null;
+
+  const occupiedBeds = bedType === "clinical" ? demo.clinicalOccupied : demo.icuOccupied;
+  const status = classifyOccupancy(occupiedBeds, totalBeds);
+
+  return {
+    cnesCode: demo.hospital.cnesCode,
+    name: demo.hospital.name,
+    municipalityCodeIbge: demo.hospital.municipalityCodeIbge,
+    healthRegionCode: demo.hospital.healthRegionCode,
+    healthRegionName: demo.hospital.healthRegionName,
+    latitude: demo.hospital.latitude,
+    longitude: demo.hospital.longitude,
+    bedType,
+    occupiedBeds,
+    totalBeds,
+    availableBeds: totalBeds - occupiedBeds,
+    occupancyPercent: occupancyPercent(occupiedBeds, totalBeds),
+    status,
+  };
+}
+
 export function getDemoHospitalSnapshots(bedType: BedType): DemoHospitalSnapshot[] {
-  return planningDemoHospitals.map((demo) => {
-    const totalBeds = demo.hospital.beds[bedType];
-    const occupiedBeds = bedType === "clinical" ? demo.clinicalOccupied : demo.icuOccupied;
-    return {
-      cnesCode: demo.hospital.cnesCode,
-      name: demo.hospital.name,
-      municipalityCodeIbge: demo.hospital.municipalityCodeIbge,
-      healthRegionCode: demo.hospital.healthRegionCode,
-      healthRegionName: demo.hospital.healthRegionName,
-      latitude: demo.hospital.latitude,
-      longitude: demo.hospital.longitude,
-      bedType,
-      occupiedBeds,
-      totalBeds,
-      availableBeds: totalBeds - occupiedBeds,
-      occupancyPercent: occupancyPercent(occupiedBeds, totalBeds),
-      status: classifyOccupancy(occupiedBeds, totalBeds),
-    };
+  return planningDemoHospitals.flatMap((demo) => {
+    const snapshot = createDemoHospitalSnapshot(demo, bedType);
+    return snapshot ? [snapshot] : [];
   });
 }
 
