@@ -372,7 +372,7 @@ function PlanningVisualReport({ allocations, sourceOccupied, sourceTotal, distri
 
 const PLANNING_HISTORY_KEY = "sauru.planning.simulation-history.v1";
 
-export function Desafio11PlanningPage({ initialIntent = null }: { initialIntent?: PlanningIntent | null }) {
+export function Desafio11PlanningPage({ initialIntent = null, onClearIntent }: { initialIntent?: PlanningIntent | null; onClearIntent?: () => void }) {
   const [bedType, setBedType] = useState<BedType>(initialIntent?.bedType ?? "clinical");
   const [incomingBeds, setIncomingBeds] = useState(20);
   const [planningMode, setPlanningMode] = useState<"manual" | "assisted">(initialIntent ? "assisted" : "manual");
@@ -490,7 +490,7 @@ export function Desafio11PlanningPage({ initialIntent = null }: { initialIntent?
 
   const resetSimulation = () => {
     setPlanningMode("manual"); setPlanningGoal("below_85"); setScenarioPreset("baseline"); setPlanningNotice("");
-    setBedType("clinical"); setSourceOccupied(90); setCandidateOccupancies([50, 70, 65]); setIncomingBeds(20); setDistribution(null); setError("");
+    setBedType("clinical"); setSourceOccupied(90); setCandidateOccupancies([50, 70, 65]); setIncomingBeds(20); setDistribution(null); setError(""); onClearIntent?.();
   };
 
   const exportCsv = () => {
