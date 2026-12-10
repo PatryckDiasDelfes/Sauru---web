@@ -16,7 +16,7 @@ Os números de internação e de ocupação não são somados nem interpretados 
 
 ## Mapa hospitalar
 
-O mapa usa a geometria estadual de Santa Catarina e os marcadores das fixtures locais. O usuário pode alternar entre leitos clínicos e UTI adulto, selecionar hospitais no mapa ou na lista e consultar ocupação, leitos ocupados e capacidade residual.
+O mapa usa a geometria estadual de Santa Catarina e os marcadores das fixtures locais. O usuário pode alternar entre leitos clínicos e UTI adulto, filtrar por situação, selecionar hospitais no mapa ou na lista e consultar ocupação, leitos ocupados e capacidade residual. Marcadores próximos são deslocados visualmente para evitar sobreposição, com linhas indicando as coordenadas fictícias originais.
 
 Os hospitais, identificadores, coordenadas, capacidades e ocupações são fictícios. A localização visual serve apenas para demonstrar a interação geográfica; não representa unidades CNES reais nem rotas rodoviárias.
 
