@@ -30,7 +30,7 @@ export function ExecutiveOverviewPage({ onNavigate }: { onNavigate: (page: Page)
     <section className="executive-metrics">
       <article className="executive-metric"><span><Icon name="activity" /> Internações registradas</span><b>{number(admissions)}</b><small>Agregado municipal · {period.firstMonth} a {period.lastMonth}</small></article>
       <article className="executive-metric"><span><Icon name="building" /> Municípios com registros</span><b>{covered}/{cities.length}</b><small>Catálogo territorial estadual</small></article>
-      <article className="executive-metric"><span><Icon name="alert" /> Hospitais críticos</span><b>{critical}</b><small>Ocupação demonstrativa · leitos clínicos</small></article>
+      <article className="executive-metric"><span><Icon name="alert" /> Hospitais críticos</span><b>{critical}</b><small>Ocupação simulada · clínicos + UTI adulto</small></article>
       <article className="executive-metric"><span><Icon name="beds" /> Leitos no cenário</span><b>{number(totalBeds)}</b><small>Clínico + UTI adulto · fictícios</small></article>
     </section>
 
@@ -50,7 +50,7 @@ export function ExecutiveOverviewPage({ onNavigate }: { onNavigate: (page: Page)
     </section>
 
     <section className="panel overview-map-panel">
-      <div className="panel-head"><div><h2>Mapa da rede hospitalar</h2><p>Marcadores interativos por tipo de leito e faixa de ocupação.</p></div><span className="demo-status-label"><i /> Hospitais fictícios</span></div>
+      <div className="panel-head"><div><h2>Mapa da rede hospitalar</h2><p>Marcadores interativos por tipo de leito e faixa de ocupação.</p></div><span className="demo-status-label"><i /> Nomes reais · dados simulados</span></div>
       <Suspense fallback={<div className="page-loading" role="status">Carregando mapa hospitalar…</div>}><HospitalNetworkMap /></Suspense>
     </section>
 
