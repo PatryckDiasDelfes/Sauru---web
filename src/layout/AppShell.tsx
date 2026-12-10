@@ -1,3 +1,4 @@
+import { useState } from "react";
 import type { ReactNode } from "react";
 import { Icon } from "../components/Icon";
 import { nav, type Page } from "./navigation";
@@ -30,7 +31,7 @@ export function AppShell({
         <div className="sidebar-bottom"><div className="support-card"><Icon name="info" /><b>Dados demonstrativos</b><p>Ambiente exclusivo para avaliação do protótipo.</p></div><div className="user-card"><span>GD</span><div><b>Gestor demonstrativo</b><small>Perfil de avaliação</small></div><Icon name="chevron" /></div></div>
       </aside>
       <main>
-        <header><button className="mobile-menu" onClick={onToggleMobileNav}>☰</button><div className="breadcrumb"><span>SAURU</span><Icon name="chevron" size={14} /><b>{title}</b></div><div className="header-tools"><button className="search-button" disabled title="Busca global ainda não implementada"><Icon name="search" /><span>Busca indisponível</span></button><button className="notification" disabled aria-label="Notificações indisponíveis"><Icon name="bell" /></button><span className="header-avatar" title="Perfil demonstrativo">GD</span></div></header>
+        <header><button className="mobile-menu" onClick={onToggleMobileNav}>☰</button><div className="breadcrumb"><span>SAURU</span><Icon name="chevron" size={14} /><b>{title}</b></div><div className="header-tools"><button className="search-button" disabled title="Busca global ainda não implementada"><Icon name="search" /><span>Busca indisponível</span></button><button className="tour-trigger" onClick={startTour}>Tour guiado</button><button className="notification" onClick={() => onNavigate("alerts")} aria-label={"Abrir central de alertas: " + alertCount + " alertas"}><Icon name="bell" />{alertCount > 0 && <span className="notification-count">{alertCount}</span>}</button><span className="header-avatar" title="Perfil demonstrativo">GD</span></div></header>
         <div className="page-content">{children}</div>
       </main>
     </div>
