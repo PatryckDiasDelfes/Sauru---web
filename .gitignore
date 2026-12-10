@@ -1,0 +1,22 @@
+# Build & IDE artifacts (.NET / Flutter)
+**/bin/
+**/obj/
+.vs/
+.idea/
+*.user
+*.suo
+.dart_tool/
+.flutter-plugins
+.flutter-plugins-dependencies
+.packages
+build/
+web/
+
+# Local environment & logs
+.env
+.env.*
+!.env.example
+debug.log
+
+# Large local DATASUS/IBGE CSV kit (mounted via Docker volume at runtime)
+DADOS/

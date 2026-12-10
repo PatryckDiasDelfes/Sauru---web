@@ -14,12 +14,22 @@ class C {
   static const muted = Color(0xFF8C8278);
   static const text = Color(0xFF1C2620);
   static const cream = Color(0xFFF7F1E9);
+
+  // RN-04 exact occupancy status colors
+  static const statusNormal = Color(0xFF2E7D52);
+  static const statusAttention = Color(0xFFD99B26);
+  static const statusCritical = Color(0xFFD6453A);
 }
 
 ThemeData buildTheme() => ThemeData(
       useMaterial3: true,
       scaffoldBackgroundColor: C.bg,
-      colorScheme: ColorScheme.fromSeed(seedColor: C.green, primary: C.green, secondary: C.orange, surface: C.surface),
+      colorScheme: ColorScheme.fromSeed(
+        seedColor: C.green,
+        primary: C.green,
+        secondary: C.orange,
+        surface: C.surface,
+      ),
       textTheme: const TextTheme(
         headlineMedium: TextStyle(fontSize: 28, fontWeight: FontWeight.w700, color: C.text, letterSpacing: -.5),
         titleMedium: TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: C.text),
@@ -27,5 +37,7 @@ ThemeData buildTheme() => ThemeData(
         bodySmall: TextStyle(fontSize: 12, color: C.muted),
       ),
       sliderTheme: const SliderThemeData(activeTrackColor: C.orange, thumbColor: C.orange, inactiveTrackColor: C.line),
-      checkboxTheme: CheckboxThemeData(fillColor: WidgetStateProperty.resolveWith((s) => s.contains(WidgetState.selected) ? C.green : null)),
+      checkboxTheme: CheckboxThemeData(
+        fillColor: WidgetStateProperty.resolveWith((s) => s.contains(WidgetState.selected) ? C.green : null),
+      ),
     );
