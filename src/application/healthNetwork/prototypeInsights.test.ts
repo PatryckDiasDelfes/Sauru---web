@@ -14,7 +14,7 @@ describe("prototype insights", () => {
   it("builds only attention and critical demo alerts, sorted by severity", () => {
     const alerts = buildDemoAlerts();
     expect(alerts.length).toBeGreaterThan(0);
-    expect(alerts.every((alert) => alert.severity !== "normal")).toBe(true);
+    expect(alerts.every((alert) => alert.occupancyPercent >= 75)).toBe(true);
     expect(alerts[0].severity).toBe("critical");
     expect(alerts.some((alert) => alert.bedType === "adult_icu")).toBe(true);
   });
