@@ -39,3 +39,8 @@ A dimensão territorial dos 295 municípios é consultada na API oficial do IBGE
 Fontes oficiais e contrato do importador: [docs/DATA_SOURCES_AND_INGESTION.md](docs/DATA_SOURCES_AND_INGESTION.md). Protocolo preditivo: [docs/FORECAST_VALIDATION.md](docs/FORECAST_VALIDATION.md). Estado de cada entrega: [docs/DELIVERY_STATUS.md](docs/DELIVERY_STATUS.md).
 
 O port Flutter está preservado em `legacy/flutter`; React é a aplicação web canônica.
+
+
+## Experiência demonstrativa
+
+A visão executiva, o mapa hospitalar interativo, a central de alertas, o assistente determinístico em linguagem natural, os perfis de cenários e o tour guiado estão descritos em [docs/PROTOTYPE_EXPERIENCE.md](docs/PROTOTYPE_EXPERIENCE.md). Os hospitais e as ocupações do planejamento continuam fictícios. O assistente não usa um LLM externo e as previsões de sete dias permanecem indisponíveis enquanto a série diária exigida não estiver disponível.
