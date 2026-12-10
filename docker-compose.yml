@@ -1,0 +1,72 @@
+services:
+  db:
+    image: postgres:17-alpine
+    container_name: sauru-db
+    environment:
+      POSTGRES_DB: sauru
+      POSTGRES_USER: sauru
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-sauru_dev}
+    ports:
+      - "127.0.0.1:5441:5432"
+    volumes:
+      - sauru-data:/var/lib/postgresql/data
+      - ./database/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U sauru -d sauru"]
+      interval: 5s
+      retries: 10
+    networks:
+      - sauru-net
+
+  api:
+    build:
+      context: .
+      dockerfile: src/Sauru.Api/Dockerfile
+    container_name: sauru-api
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      Proxy__TrustedNetworks: "172.33.0.0/24"
+      ConnectionStrings__Sauru: "Host=db;Port=5432;Database=sauru;Username=sauru;Password=${POSTGRES_PASSWORD:-sauru_dev};Search Path=sauru"
+      Startup__AutoMigrate: "true"
+      Startup__AutoIngest: "true"
+      Jwt__Key: ${JWT_KEY:-sauru-local-dev-jwt-signing-key-minimum-32-bytes-2026}
+      MANAGER__Login: ${MANAGER_LOGIN:-gestor.regional}
+      MANAGER__Email: ${MANAGER_EMAIL:-gestor@saude.sc.gov.br}
+      MANAGER__Password: ${MANAGER_PASSWORD:-Sauru@2026}
+      LLM__BaseUrl: ${LLM_BASE_URL:-https://api.openai.com/v1}
+      LLM__ApiKey: ${LLM_API_KEY:-}
+      LLM__Model: ${LLM_MODEL:-gpt-4o-mini}
+      Sauru__DataDirectory: "/app/dados"
+      Sauru__DefaultRegion: ${SAURU_DEFAULT_REGION:-42008}
+      Sauru__DefaultMonth: ${SAURU_DEFAULT_MONTH:-2026-06}
+    ports:
+      - "127.0.0.1:5080:8080"
+    volumes:
+      - ./DADOS/dados:/app/dados:ro
+    depends_on:
+      db:
+        condition: service_healthy
+    networks:
+      - sauru-net
+
+  web:
+    build:
+      context: .
+      dockerfile: Dockerfile.web
+    container_name: sauru-web
+    ports:
+      - "8080:80"
+    depends_on:
+      - api
+    networks:
+      - sauru-net
+
+volumes:
+  sauru-data:
+
+networks:
+  sauru-net:
+    driver: bridge
+    ipam:
+      config:
+        - subnet: 172.33.0.0/24

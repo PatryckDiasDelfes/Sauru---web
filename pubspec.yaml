@@ -1,5 +1,5 @@
 name: sauru
-description: SAURU — Inteligência Territorial em Saúde (protótipo demonstrativo)
+description: SAURU — Inteligência Territorial em Saúde
 publish_to: 'none'
 version: 1.0.0+1
 
@@ -9,8 +9,11 @@ environment:
 dependencies:
   flutter:
     sdk: flutter
+  http: ^1.2.2
 
 dev_dependencies:
+  flutter_test:
+    sdk: flutter
   flutter_lints: ^4.0.0
 
 flutter:
