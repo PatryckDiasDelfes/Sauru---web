@@ -487,10 +487,10 @@ export function Desafio11PlanningPage() {
     <section className="panel" style={{ padding: 22, marginBottom: 20 }}>
       <div className="panel-head"><div><h2>Configurar cenário de transferência</h2><p>Os resultados e indicadores são recalculados conforme os parâmetros escolhidos.</p></div><span className="eyebrow">SIMULAÇÃO</span></div>
       <div className="planning-mode-switch" role="group" aria-label="Modo de planejamento">
-        <button type="button" className={planningMode === "manual" ? "active" : ""} aria-pressed={planningMode === "manual"} onClick={() => { setPlanningMode("manual"); setDistribution(null); setError(""); }}>
+        <button type="button" className={planningMode === "manual" ? "active" : ""} aria-pressed={planningMode === "manual"} onClick={() => { setPlanningMode("manual"); setDistribution(null); setError(""); setPlanningNotice(""); }}>
           <span className="planning-mode-icon">M</span><span><b>Planejamento manual</b><small>Defina a quantidade e simule</small></span>
         </button>
-        <button type="button" className={planningMode === "assisted" ? "active" : ""} aria-pressed={planningMode === "assisted"} onClick={() => { setPlanningMode("assisted"); setDistribution(null); setError(""); }}>
+        <button type="button" className={planningMode === "assisted" ? "active" : ""} aria-pressed={planningMode === "assisted"} onClick={() => { setPlanningMode("assisted"); setDistribution(null); setError(""); setPlanningNotice(""); }}>
           <span className="planning-mode-icon ai">✦</span><span><b>Planejamento com IA</b><small>Gere uma proposta automaticamente</small></span>
         </button>
       </div>
