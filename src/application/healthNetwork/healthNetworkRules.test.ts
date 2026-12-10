@@ -3,6 +3,7 @@ import {
   buildHospitalAlerts,
   classifyOccupancy,
   distanceKm,
+  distributePatientsAcrossHospitals,
   forecastMunicipalityNext7Days,
   occupancyPercent,
   suggestHospitalDestinations,
@@ -134,6 +135,84 @@ describe("SAURU hospital network business rules", () => {
       incomingBeds: 10,
     });
     expect(accepted).toHaveLength(0);
+  });
+
+  it("rejects transfers larger than the occupied beds at the source", () => {
+    const origin = makeOccupancy(makeHospital("5000001", 0), 90);
+    expect(() => suggestHospitalDestinations({
+      alert: origin,
+      candidates: [makeOccupancy(makeHospital("5000002", 0.1), 20)],
+      incomingBeds: 91,
+    })).toThrow(/não pode superar/);
+  });
+
+  it("distributes patients across up to three nearest eligible hospitals without reaching 85%", () => {
+    const origin = makeOccupancy(makeHospital("6000001", 0), 90);
+    const candidates = [
+      makeOccupancy(makeHospital("6000002", 0.1), 70),
+      makeOccupancy(makeHospital("6000003", 0.2), 60),
+      makeOccupancy(makeHospital("6000004", 0.3), 50),
+      makeOccupancy(makeHospital("6000005", 0.4), 20),
+    ];
+    const result = distributePatientsAcrossHospitals({ alert: origin, candidates, incomingBeds: 30 });
+    expect(result.allocations).toHaveLength(2);
+    expect(result.allocations.map((item) => item.incomingBeds)).toEqual([14, 16]);
+    expect(result.unallocatedBeds).toBe(0);
+    expect(result.allocations.every((item) => item.occupancyPercentAfter < 85)).toBe(true);
+  });
+
+  it("reports unallocated patients when three eligible hospitals do not have enough residual capacity", () => {
+    const origin = makeOccupancy(makeHospital("6100001", 0), 90);
+    const candidates = [
+      makeOccupancy(makeHospital("6100002", 0.1), 70),
+      makeOccupancy(makeHospital("6100003", 0.2), 70),
+      makeOccupancy(makeHospital("6100004", 0.3), 70),
+    ];
+    const result = distributePatientsAcrossHospitals({ alert: origin, candidates, incomingBeds: 50 });
+    expect(result.allocations.reduce((sum, item) => sum + item.incomingBeds, 0)).toBe(42);
+    expect(result.unallocatedBeds).toBe(8);
+  });
+
+  it("caps distribution at three unique destinations and never counts a duplicated CNES twice", () => {
+    const origin = makeOccupancy(makeHospital("7100001", 0), 90);
+    const first = makeOccupancy(makeHospital("7100002", 0.1), 70);
+    const candidates = [
+      first,
+      { ...first, occupiedBeds: 10 },
+      makeOccupancy(makeHospital("7100003", 0.2), 70),
+      makeOccupancy(makeHospital("7100004", 0.3), 70),
+      makeOccupancy(makeHospital("7100005", 0.4), 70),
+    ];
+    const result = distributePatientsAcrossHospitals({ alert: origin, candidates, incomingBeds: 60 });
+    expect(result.allocations).toHaveLength(3);
+    expect(new Set(result.allocations.map((item) => item.hospital.cnesCode)).size).toBe(3);
+    expect(result.allocations.reduce((sum, item) => sum + item.incomingBeds, 0)).toBe(42);
+    expect(result.unallocatedBeds).toBe(18);
+  });
+
+  it("does not distribute from a source at exactly 85% and rejects invalid destination occupancy", () => {
+    const boundarySource = makeOccupancy(makeHospital("7200001", 0), 85);
+    expect(() => distributePatientsAcrossHospitals({
+      alert: boundarySource,
+      candidates: [makeOccupancy(makeHospital("7200002", 0.1), 20)],
+      incomingBeds: 5,
+    })).toThrow(/status Crítico/);
+
+    const criticalSource = makeOccupancy(makeHospital("7200003", 0), 86);
+    expect(() => distributePatientsAcrossHospitals({
+      alert: criticalSource,
+      candidates: [makeOccupancy(makeHospital("7200004", 0.1), 101)],
+      incomingBeds: 5,
+    })).toThrow(/Leitos ocupados não podem superar/);
+  });
+
+  it("reports all patients as unallocated when no destination is eligible", () => {
+    const origin = makeOccupancy(makeHospital("7300001", 0), 90);
+    const result = distributePatientsAcrossHospitals({ alert: origin, candidates: [], incomingBeds: 25 });
+    expect(result.allocations).toHaveLength(0);
+    expect(result.unallocatedBeds).toBe(25);
+    expect(() => distributePatientsAcrossHospitals({ alert: origin, candidates: [], incomingBeds: 91 }))
+      .toThrow(/não pode superar/);
   });
 
   it("only generates destinations for a critical source hospital", () => {
