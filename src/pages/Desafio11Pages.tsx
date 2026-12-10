@@ -426,7 +426,7 @@ export function Desafio11PlanningPage() {
     catch { return { quantity, result: null }; }
   });
 
-  return <>
+  return <div className="planning-workspace">
     <style>{ "@media print { .sidebar, header, .mobile-menu, button { display: none !important; } .app-shell > main { margin: 0 !important; width: 100% !important; } .page-content { padding: 0 !important; } .panel { break-inside: avoid; box-shadow: none !important; } body { background: #fff !important; } }" }</style>
     <SectionHeading eyebrow="PLANEJAMENTO DA REDE" title="Realocação de leitos" description="Planeje cenários de transferência, distribua pacientes entre hospitais elegíveis e compare o impacto na capacidade da rede." action={<div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}><button className="outline-btn" onClick={() => window.print()}>Imprimir / PDF</button><button className="outline-btn" onClick={resetSimulation}>Restaurar</button></div>} />
     <Note><strong>Modo demonstrativo.</strong> Hospitais, CNES, capacidades, ocupações e coordenadas são fictícios. O histórico fica salvo somente neste navegador. Nenhuma simulação consulta disponibilidade real, substitui regulação ou autoriza transferências.</Note>
@@ -570,5 +570,5 @@ export function Desafio11PlanningPage() {
     </section>
 
     <section className="data-disclaimer" style={{ marginTop: 20 }}><div><Icon name="info" /></div><span><h3>Critérios, limitações e uso responsável</h3><p>A distribuição considera hospitais da mesma região, mesmo tipo de leito, status Normal antes de receber pacientes, distância em linha reta e ocupação estritamente abaixo de 85% depois da alocação. O algoritmo prioriza o destino mais próximo e utiliza até três hospitais. Cenários, mapa e histórico são demonstrativos; a execução real depende de cadastro e ocupação validados, compatibilidade clínica, regulação, equipe, transporte, aceite do hospital receptor e autorização humana.</p></span></section>
-  </>;
+  </div>;
 }
