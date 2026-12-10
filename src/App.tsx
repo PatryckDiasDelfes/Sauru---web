@@ -1,4 +1,7 @@
 import { lazy, Suspense, useState } from "react";
+import { buildDemoAlerts, type PlanningIntent } from "./application/healthNetwork/prototypeInsights";
+import { AppShell } from "./layout/AppShell";
+import { nav, type Page } from "./layout/navigation";
 
 const ExecutiveOverviewPage = lazy(() => import("./pages/ExecutiveOverviewPage").then((module) => ({ default: module.ExecutiveOverviewPage })));
 const AlertsPage = lazy(() => import("./pages/AlertsPage").then((module) => ({ default: module.AlertsPage })));
@@ -9,9 +12,6 @@ const Desafio11CitiesPage = lazy(() => import("./pages/Desafio11Pages").then((mo
 const Desafio11ForecastPage = lazy(() => import("./pages/Desafio11Pages").then((module) => ({ default: module.Desafio11ForecastPage })));
 const Desafio11MapPage = lazy(() => import("./pages/Desafio11Pages").then((module) => ({ default: module.Desafio11MapPage })));
 const Desafio11PlanningPage = lazy(() => import("./pages/Desafio11Pages").then((module) => ({ default: module.Desafio11PlanningPage })));
-import { buildDemoAlerts, type PlanningIntent } from "./application/healthNetwork/prototypeInsights";
-import { AppShell } from "./layout/AppShell";
-import { nav, type Page } from "./layout/navigation";
 const initialCity = "4202404";
 
 function App() {
