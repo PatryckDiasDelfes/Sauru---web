@@ -443,7 +443,7 @@ button:disabled {
 .hospital-network-controls p { margin: 4px 0 0; color: #89918a; font-size: 9px; }
 .hospital-network-controls .select-wrap { min-width: 145px; }
 .hospital-network-map-frame { position: relative; display: grid; place-items: center; min-height: 390px; overflow: hidden; border: 1px solid #e4eae4; border-radius: 12px; background: radial-gradient(circle at 50% 45%, #f8fbf8 0, #f1f5f0 65%, #edf2ed 100%); }
-.hospital-network-map-frame > svg { display: block; width: min(100%, 410px); height: clamp(350px, 44vw, 500px); max-height: 500px; }
+.hospital-network-map-frame > svg { display: block; width: min(100%, 410px); height: auto; max-height: 500px; flex: 0 0 auto; }
 .hospital-map-legend { position: absolute; left: 12px; bottom: 12px; display: flex; flex-wrap: wrap; gap: 10px; padding: 8px 10px; border: 1px solid #e3e9e3; border-radius: 8px; background: #ffffffed; }
 .hospital-map-legend span { display: inline-flex; align-items: center; gap: 5px; color: #68736c; font-size: 9px; }
 .hospital-map-legend i { width: 7px; height: 7px; border-radius: 50%; }
