@@ -127,7 +127,7 @@ export function summarizeAdmissionsByRegion(
 export function parsePlanningIntent(request: string): PlanningIntent {
   const normalized = request.trim().toLocaleLowerCase("pt-BR").normalize("NFD").replace(/[\u0300-\u036f]/g, "");
   const matchedSignals: string[] = [];
-  const asksFor75 = /\b(75|setenta e cinco)\s*%?\b/.test(normalized) || /ate 75|abaixo de 75/.test(normalized);
+  const asksFor75 = /\b(75|setenta e cinco)\b/.test(normalized) || /ate 75|abaixo de 75/.test(normalized);
   const goal = asksFor75 ? "at_75" : "below_85";
   if (asksFor75) matchedSignals.push("meta de ocupação de até 75%");
   else if (/85|critico|reduzir|diminuir|desafogar|aliviar/.test(normalized)) matchedSignals.push("redução da ocupação crítica para abaixo de 85%");
