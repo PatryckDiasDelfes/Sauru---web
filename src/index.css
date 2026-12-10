@@ -606,3 +606,6 @@ button:disabled {
 .hospital-map-filters { display: flex; align-items: flex-end; gap: 8px; }
 .hospital-map-filters .select-wrap { min-width: 132px; }
 @media (max-width: 760px) { .hospital-map-filters { width: 100%; } .hospital-map-filters .select-wrap { flex: 1; min-width: 0; } }
+
+.page-loading { display: grid; place-items: center; min-height: 180px; padding: 24px; color: #68736c; font-size: 11px; }
+.hospital-map-loading { display: grid; place-items: center; min-height: 390px; padding: 24px; color: #68736c; font-size: 10px; }
