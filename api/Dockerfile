@@ -1,4 +1,3 @@
-@'
 FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
 WORKDIR /src
 COPY . .
@@ -10,4 +9,3 @@ COPY --from=build /out .
 ENV ASPNETCORE_URLS=http://+:8080
 EXPOSE 8080
 ENTRYPOINT ["dotnet", "app.dll"]
-'@ | Set-Content api/Dockerfile
