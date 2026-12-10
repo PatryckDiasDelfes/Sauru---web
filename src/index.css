@@ -389,3 +389,15 @@ button:disabled {
   line-height: 1.5;
 }
 .planning-assistant-rules li::marker { color: #d95100; }
+
+.planning-success-note {
+  margin-top: 12px;
+  padding: 12px 14px;
+  border: 1px solid #c9dfcf;
+  border-left: 3px solid #24734a;
+  border-radius: 10px;
+  background: #f0f7f1;
+  color: #285b3b;
+  font-size: 11px;
+  line-height: 1.55;
+}
