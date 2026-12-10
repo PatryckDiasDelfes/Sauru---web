@@ -1,13 +1,19 @@
-FROM ghcr.io/cirruslabs/flutter:stable AS build
+FROM ghcr.io/cirruslabs/flutter:stable AS flutter-dependencies
 WORKDIR /app
 
 COPY pubspec.yaml pubspec.lock ./
+RUN flutter pub get
+
 COPY lib/ ./lib/
 
-RUN if [ ! -d web ]; then flutter create . --platforms=web --project-name sauru --no-pub; fi \
+FROM flutter-dependencies AS test
+COPY test/ ./test/
+CMD ["flutter", "test", "--no-pub"]
+
+FROM flutter-dependencies AS build
+RUN flutter create . --platforms=web --project-name sauru --no-pub \
  && sed -i 's|<title>[^<]*</title>|<title>SAURU — Inteligência Territorial em Saúde</title>|g' web/index.html \
- && flutter pub get \
- && flutter build web --release --dart-define=API_BASE_URL=/api
+ && flutter build web --release --no-pub --no-web-resources-cdn --dart-define=API_BASE_URL=/api
 
 FROM nginx:1.27-alpine
 COPY --from=build /app/build/web /usr/share/nginx/html

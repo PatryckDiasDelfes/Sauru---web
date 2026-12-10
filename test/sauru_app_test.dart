@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -6,11 +7,39 @@ import 'package:http/testing.dart';
 import 'package:sauru/data.dart';
 import 'package:sauru/main.dart';
 import 'package:sauru/services/api_client.dart';
+import 'package:sauru/state.dart';
 import 'package:sauru/theme.dart';
 import 'package:sauru/widgets/charts.dart';
 
 void main() {
   group('DTO JSON parsing (AGENTS.md §2 & ApiDtos.cs)', () {
+    test('parses the monthly capacity window and pressure above 100%', () {
+      final forecast = MunicipalityForecast.fromJson({
+        'demanda_capacidade': {
+          'inicio_janela': '2026-07-01',
+          'fim_janela': '2026-07-31',
+          'granularidade': 'mensal',
+          'competencia_capacidade': '2026-06',
+          'leitos_sus_referencia': 10,
+          'demanda_leitos_dia': 350,
+          'capacidade_leitos_dia': 310,
+          'margem_leitos_dia': 0,
+          'deficit_leitos_dia': 40,
+          'pressao_percentual': 112.9,
+          'status': 'Crítico',
+          'competencias_sazonais': 2,
+        },
+      }).bedDayForecast!;
+
+      expect(forecast.windowStart, DateTime.utc(2026, 7, 1));
+      expect(forecast.windowEnd, DateTime.utc(2026, 7, 31));
+      expect(forecast.demandBedDays, 350);
+      expect(forecast.capacityBedDays, 310);
+      expect(forecast.deficitBedDays, 40);
+      expect(forecast.pressurePercent, 112.9);
+      expect(MunicipalityForecast.fromJson({}).bedDayForecast, isNull);
+    });
+
     test('parses BedOccupancyIndicator with required Portuguese JSON contract fields', () {
       final indicator = BedOccupancyIndicator.fromJson({
         'tipo_leito': 'uti_adulto',
@@ -31,6 +60,28 @@ void main() {
       expect(indicator.status, OccupancyStatuses.critical);
       expect(indicator.source, 'CNES + SIH/SUS');
       expect(indicator.simulated, isFalse);
+    });
+
+    test('distinguishes 0% occupancy from a missing estimate', () {
+      final zero = BedOccupancyIndicator.fromJson({
+        'taxa_ocupacao': 0,
+        'leitos_totais': 10,
+        'leitos_disponiveis': 10,
+        'ocupacao_disponivel': true,
+      });
+      final missing = BedOccupancyIndicator.fromJson({
+        'taxa_ocupacao': 0,
+        'leitos_totais': 10,
+        'status': 'Normal',
+        'ocupacao_disponivel': false,
+      });
+
+      expect(fmtOccupancy(zero.estimatedRate), '0,0%');
+      expect(zero.status, OccupancyStatuses.normal);
+      expect(zero.availableBeds, 10);
+      expect(fmtOccupancy(missing.estimatedRate), 'Sem dados');
+      expect(missing.status, OccupancyStatuses.noData);
+      expect(occupancyStatusColor(missing.estimatedRate), C.muted);
     });
 
     test('parses RegionalOverview with KPIs, critical alerts, capacity series, and territory map', () {
@@ -479,6 +530,17 @@ void main() {
   });
 
   group('HttpSauruApiClient HTTP contract', () {
+    test('queries available months by health region and bed type', () async {
+      final mockHttp = MockClient((request) async {
+        expect(request.method, 'GET');
+        expect(request.url.path, '/api/regions/42008/months');
+        expect(request.url.queryParameters, {'bedType': BedTypes.clinical});
+        return http.Response('["2026-06","2026-04"]', 200);
+      });
+      final api = HttpSauruApiClient(baseUrl: '/api', httpClient: mockHttp);
+      expect(await api.getAvailableMonths('42008', bedType: BedTypes.clinical), ['2026-06', '2026-04']);
+    });
+
     test('sends Bearer token after login and invokes onUnauthorized on 401', () async {
       String? capturedAuthHeader;
       var unauthorizedCalled = false;
@@ -598,6 +660,100 @@ void main() {
     });
   });
 
+  test('a late month response keeps the most recent region and date', () async {
+    final api = _DelayedMonthApiClient()
+      ..monthsByScope[('42007', BedTypes.clinical)] = ['2026-08'];
+    final state = AppState(apiClient: api);
+    addTearDown(state.dispose);
+    expect(await state.login('gestor.regional', 'Sauru@2026'), isTrue);
+
+    final pending = Completer<List<String>>();
+    api.pendingMonths[('42008', BedTypes.clinical)] = pending;
+    final oldRequest = state.setBedType(BedTypes.clinical);
+    await state.selectRegion('42007');
+    pending.complete(['2026-04']);
+    await oldRequest;
+
+    expect(state.selectedRegionId, '42007');
+    expect(state.referenceMonth, '2026-08');
+    expect(state.availableMonths, ['2026-08']);
+    expect(api.overviewQueries.last, ('42007', BedTypes.clinical, '2026-08'));
+    expect(api.overviewQueries, isNot(contains(('42008', BedTypes.clinical, '2026-04'))));
+  });
+
+  testWidgets('month filter follows available dates on mobile', (tester) async {
+  tester.view.physicalSize = const Size(390, 844);
+  tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final api = FakeSauruApiClient()
+      ..monthsByScope[('42008', BedTypes.adultIcu)] = ['2026-07', '2026-05']
+      ..monthsByScope[('42008', BedTypes.clinical)] = ['2026-08', '2026-05']
+      ..monthsByScope[('42007', BedTypes.clinical)] = [];
+    await tester.pumpWidget(SauruApp(apiClient: api));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('login_identifier_field')), 'gestor.regional');
+    await tester.enterText(find.byKey(const Key('login_password_field')), 'Sauru@2026');
+    await tester.tap(find.byKey(const Key('login_submit_button')));
+    await tester.pumpAndSettle();
+
+    final monthFinder = find.byKey(const Key('reference_month_selector'));
+    DropdownButton<String> monthDropdown() => tester.widget<DropdownButton<String>>(monthFinder);
+    expect(monthDropdown().value, '2026-07');
+    expect(monthDropdown().items?.map((item) => item.value), ['2026-07', '2026-05']);
+    await tester.tap(monthFinder);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Mai/2026').last);
+    await tester.pumpAndSettle();
+    expect(api.overviewQueries.last, ('42008', BedTypes.adultIcu, '2026-05'));
+
+    await tester.tap(find.byKey(const Key('bed_type_selector')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(BedTypes.label(BedTypes.clinical)).last);
+    await tester.pumpAndSettle();
+    expect(monthDropdown().value, '2026-05');
+    expect(monthDropdown().items?.map((item) => item.value), ['2026-08', '2026-05']);
+    expect(api.overviewQueries.last, ('42008', BedTypes.clinical, '2026-05'));
+
+    await tester.tap(find.byKey(const Key('region_selector')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('42007 · Grande Florianópolis').last);
+    await tester.pumpAndSettle();
+    expect(monthDropdown().value, isNull);
+    expect(monthDropdown().onChanged, isNull);
+    expect(find.text('Sem competências disponíveis'), findsOneWidget);
+    expect(api.overviewQueries.last, ('42008', BedTypes.clinical, '2026-05'));
+  });
+
+  test('uma simulação atrasada não substitui o cenário usado na aprovação', () async {
+    final api = _DelayedSimulationApiClient();
+    final state = AppState(apiClient: api);
+    addTearDown(state.dispose);
+    expect(await state.login('gestor.regional', 'Sauru@2026'), isTrue);
+    await state.openSimulationForMunicipality('420360', preferredDestinationId: '420900');
+    expect(state.simulation?.bedCount, 2);
+
+    final delayed = Completer<void>();
+    api.pendingSimulations[3] = delayed;
+    final oldRequest = state.setTransferBedCount(3);
+    expect(state.simulating, isTrue);
+    expect(state.simulation, isNull);
+    expect(await state.submitDecision('approved'), isNull);
+    expect(api.approvedDecisionsCount, 0);
+
+    await state.setTransferBedCount(4);
+    expect(state.simulation?.bedCount, 4);
+    delayed.complete();
+    await oldRequest;
+    expect(state.simulation?.bedCount, 4);
+
+    final decision = await state.submitDecision('approved');
+    expect(decision?.bedCount, 4);
+    expect(decision?.originId, '420360');
+    expect(decision?.destinationId, '420900');
+    expect(api.approvedDecisionsCount, 1);
+  });
+
   group('End-to-end Flutter workflow with FakeApiClient', () {
     testWidgets('Login -> Overview critical alert -> Planning Before/After + RN-08 + RN-09 -> AgentDrawer apply',
         (tester) async {
@@ -640,6 +796,25 @@ void main() {
       expect(find.text('Simulado'), findsWidgets);
       expect(find.textContaining('Joaçaba'), findsWidgets);
       expect(find.textContaining('37,5 km'), findsWidgets);
+      expect(find.textContaining('01/07/2026 a 31/07/2026'), findsOneWidget);
+      expect(find.textContaining('62 leitos-dia remanejados'), findsOneWidget);
+      expect(find.text('Origem sai da faixa crítica.'), findsOneWidget);
+      expect(find.text('Destino fica abaixo de 85%.'), findsOneWidget);
+      expect(find.textContaining('Sem histórico de fluxo'), findsOneWidget);
+
+      final sliderFinder = find.byKey(const Key('transfer_bed_slider'));
+      final slider = tester.widget<Slider>(sliderFinder);
+      final callsBeforeDrag = fakeApi.simulateCalls;
+      slider.onChanged!(3);
+      slider.onChanged!(4);
+      slider.onChanged!(2);
+      await tester.pumpAndSettle();
+      expect(fakeApi.simulateCalls, callsBeforeDrag);
+      expect(find.byKey(const Key('approve_transfer_button')), findsNothing);
+      tester.widget<Slider>(sliderFinder).onChangeEnd!(2);
+      await tester.pumpAndSettle();
+      expect(fakeApi.simulateCalls, callsBeforeDrag + 1);
+      expect(fakeApi.lastSimulatedBeds, 2);
 
       // 4. Test RN-08 block: increase beds from 2 to 8 (destination reaches 85,0% -> blocked!)
       final increaseBtn = find.byKey(const Key('bed_count_increase'));
@@ -652,6 +827,7 @@ void main() {
 
       expect(find.byKey(const Key('rn08_block_banner')), findsOneWidget);
       expect(find.textContaining('Transferência bloqueada'), findsWidgets);
+      expect(find.text('Destino atinge ou supera 85%.'), findsOneWidget);
       final approveBtnWidget = tester.widget<FilledButton>(find.byKey(const Key('approve_transfer_button')));
       expect(approveBtnWidget.onPressed, isNull);
 
@@ -747,7 +923,11 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Previsões assistenciais'), findsOneWidget);
       expect(find.textContaining('Calculado em'), findsOneWidget);
-      expect(find.text('97'), findsWidgets);
+      expect(find.textContaining('01/07/2026 a 31/07/2026'), findsOneWidget);
+      expect(find.text('350 leitos-dia'), findsOneWidget);
+      expect(find.text('310 leitos-dia'), findsOneWidget);
+      expect(find.text('112,9%'), findsOneWidget);
+      expect(find.text('DÉFICIT PROJETADO'), findsOneWidget);
 
       // Municípios
       await tester.tap(find.text('Municípios'));
@@ -1126,6 +1306,8 @@ class FakeSauruApiClient implements SauruApiClient {
   int approvedDecisionsCount = 0;
   int lastSimulatedBeds = 0;
   int overviewCalls = 0;
+  final monthsByScope = <(String, String), List<String>>{};
+  final overviewQueries = <(String, String?, String?)>[];
   int receiversCalls = 0;
   int decisionsQueryCalls = 0;
   int simulateCalls = 0;
@@ -1331,8 +1513,13 @@ class FakeSauruApiClient implements SauruApiClient {
   }
 
   @override
+  Future<List<String>> getAvailableMonths(String regionCode, {required String bedType}) async =>
+    monthsByScope[(regionCode, bedType)] ?? const ['2026-06'];
+
+  @override
   Future<RegionalOverview> getRegionalOverview(String regionCode, {String? bedType, String? month}) async {
     overviewCalls++;
+    overviewQueries.add((regionCode, bedType, month));
     final now = DateTime.utc(2026, 7, 1, 12, 0);
     final cnNow = _indicator(camposNovosOccupied, 10, simulated: approvedDecisionsCount > 0);
     final cnForecast = _indicator((camposNovosOccupied + 1).clamp(0, 10), 10, simulated: true);
@@ -1482,6 +1669,12 @@ class FakeSauruApiClient implements SauruApiClient {
     final now = DateTime.utc(2026, 7, 1, 12, 0);
     final cnNow = _indicator(camposNovosOccupied, 10);
     final cnForecast = _indicator((camposNovosOccupied + 1).clamp(0, 10), 10, simulated: true);
+    final referenceMonth = month ?? '2026-06';
+    final reference = DateTime.parse('$referenceMonth-01T00:00:00Z');
+    final nextMonth = DateTime.utc(reference.year, reference.month + 1);
+    final nextMonthEnd = DateTime.utc(nextMonth.year, nextMonth.month + 1, 0);
+    final capacity = nextMonthEnd.day * 10;
+    final demand = capacity + 40;
     return MunicipalityForecast(
       municipalityId: '420360',
       municipalityName: 'Campos Novos',
@@ -1490,7 +1683,7 @@ class FakeSauruApiClient implements SauruApiClient {
       healthRegionId: '42008',
       healthRegionName: 'Meio Oeste',
       bedType: bedType ?? BedTypes.adultIcu,
-      referenceMonth: month ?? '2026-06',
+      referenceMonth: referenceMonth,
       calculatedAt: now,
       currentMonthAdmissions: 439,
       forecastAdmissions7d: 97,
@@ -1509,6 +1702,20 @@ class FakeSauruApiClient implements SauruApiClient {
       exceedsCriticalLimit: cnNow.occupancyRate > 85.0,
       earlyWarningMessage: 'Sinal crítico em Campos Novos: ocupação atual acima do limite seguro de 85,0%.',
       operationalOpportunityMessage: 'Receptor apto na região Meio Oeste: Joaçaba (37,5 km, folga segura de até 7 leitos).',
+      bedDayForecast: BedDayForecast(
+        windowStart: nextMonth,
+        windowEnd: nextMonthEnd,
+        granularity: 'mensal',
+        capacityReferenceMonth: referenceMonth,
+        referenceBeds: 10,
+        demandBedDays: demand,
+        capacityBedDays: capacity,
+        marginBedDays: 0,
+        deficitBedDays: 40,
+        pressurePercent: 100.0 * demand / capacity,
+        status: OccupancyStatuses.critical,
+        seasonalMonths: 2,
+      ),
       source: 'SIH/SUS + CNES',
       simulated: true,
     );
@@ -1538,6 +1745,26 @@ class FakeSauruApiClient implements SauruApiClient {
     );
   }
 
+  BedDayForecast _planningProjection(String month, BedOccupancyIndicator indicator) {
+    final reference = DateTime.parse('$month-01T00:00:00Z');
+    final start = DateTime.utc(reference.year, reference.month + 1);
+    final end = DateTime.utc(start.year, start.month + 1, 0);
+    return BedDayForecast(
+      windowStart: start,
+      windowEnd: end,
+      granularity: 'mensal',
+      capacityReferenceMonth: month,
+      referenceBeds: indicator.totalBeds,
+      demandBedDays: indicator.occupiedBeds * end.day,
+      capacityBedDays: indicator.totalBeds * end.day,
+      marginBedDays: indicator.availableBeds * end.day,
+      deficitBedDays: 0,
+      pressurePercent: indicator.occupancyRate,
+      status: indicator.status,
+      seasonalMonths: 0,
+    );
+  }
+
   @override
   Future<List<ReceiverMunicipality>> getReceivers(String ibge6, {String? bedType, String? month}) async {
     receiversCalls++;
@@ -1550,11 +1777,14 @@ class FakeSauruApiClient implements SauruApiClient {
         hospitalCnes: '2560771',
         hospitalName: 'HOSPITAL UNIVERSITARIO SANTA TEREZINHA',
         distanceKm: 37.5,
-        historicalMonthlyFlow: 50,
+        historicalMonthlyFlow: 0,
         currentIndicator: joaInd,
         safeReceptionCapacity: (33 - joacabaOccupied).clamp(0, 40),
         source: 'CNES + SIH/SUS + IBGE',
         simulated: approvedDecisionsCount > 0,
+        projectedDemand: _planningProjection(month ?? '2026-06', joaInd),
+        hasFlowHistory: false,
+        rankingReason: 'Sem histórico de fluxo da origem para o destino.',
       ),
     ];
   }
@@ -1574,6 +1804,8 @@ class FakeSauruApiClient implements SauruApiClient {
     final originAfter = _indicator(camposNovosOccupied - bedCount, 10, simulated: true);
     final destAfter = _indicator(joacabaOccupied + bedCount, 40, simulated: true);
     final feasible = bedCount > 0 && bedCount <= originBefore.occupiedBeds && destAfter.occupancyRate < 85.0;
+    final month = referenceMonth ?? '2026-06';
+    final originProjection = _planningProjection(month, originBefore);
 
     return TransferSimulation(
       feasible: feasible,
@@ -1597,6 +1829,15 @@ class FakeSauruApiClient implements SauruApiClient {
           : 'Transferência bloqueada (RN-08): destino atingiria ou ultrapassaria 85,0%.',
       source: 'Simulação SAURU (CNES + SIH/SUS)',
       simulated: true,
+      projectedWindow: TransferWindow(
+        transferredBedDays: bedCount * originProjection.windowDays,
+        originBefore: originProjection,
+        originAfter: _planningProjection(month, originAfter),
+        destinationBefore: _planningProjection(month, destBefore),
+        destinationAfter: _planningProjection(month, destAfter),
+        originLeavesCritical: originBefore.occupancyRate > 85.0 && originAfter.occupancyRate <= 85.0,
+        destinationBelowLimit: destAfter.occupancyRate < 85.0,
+      ),
     );
   }
 
@@ -1674,7 +1915,7 @@ class FakeSauruApiClient implements SauruApiClient {
   }
 
   @override
-  Future<DataGovernance> getDataGovernance({String? month}) async => DataGovernance(
+  Future<DataGovernance> getDataGovernance({String? month, String? regionId, String? bedType}) async => DataGovernance(
         sources: const [
           DataSourceItem(
             source: 'CNES',
@@ -1931,6 +2172,39 @@ class FakeSauruApiClient implements SauruApiClient {
         u.functions = u.functions.where((f) => !functionIds.contains(f)).toList();
       }
     }
+  }
+}
+
+class _DelayedMonthApiClient extends FakeSauruApiClient {
+  final pendingMonths = <(String, String), Completer<List<String>>>{};
+
+  @override
+  Future<List<String>> getAvailableMonths(String regionCode, {required String bedType}) =>
+    pendingMonths.remove((regionCode, bedType))?.future ??
+    super.getAvailableMonths(regionCode, bedType: bedType);
+}
+
+class _DelayedSimulationApiClient extends FakeSauruApiClient {
+  final pendingSimulations = <int, Completer<void>>{};
+
+  @override
+  Future<TransferSimulation> simulateTransfer({
+    required String originId,
+    required String destinationId,
+    required String bedType,
+    required int bedCount,
+    String? referenceMonth,
+  }) async {
+    final pending = pendingSimulations.remove(bedCount);
+    final result = await super.simulateTransfer(
+      originId: originId,
+      destinationId: destinationId,
+      bedType: bedType,
+      bedCount: bedCount,
+      referenceMonth: referenceMonth,
+    );
+    if (pending != null) await pending.future;
+    return result;
   }
 }
 

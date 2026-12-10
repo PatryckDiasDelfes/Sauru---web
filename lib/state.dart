@@ -26,6 +26,15 @@ class AgentChatMessage {
   });
 }
 
+typedef _SimulationScenario = ({
+  String regionId,
+  String originId,
+  String destinationId,
+  String bedType,
+  String referenceMonth,
+  int bedCount,
+});
+
 class AppState extends ChangeNotifier {
   final SauruApiClient api;
 
@@ -36,16 +45,29 @@ class AppState extends ChangeNotifier {
   PageId page = PageId.overview;
   String selectedRegionId = '42008';
   String bedType = BedTypes.adultIcu;
-  String referenceMonth = '2026-06';
+  String? _referenceMonth;
+  String? get referenceMonth => _monthsLoaded ? _referenceMonth : null;
+  String get referenceMonthLabel {
+    final month = referenceMonth;
+    return month == null ? 'Sem competência' : fmtMonthLabel(month);
+  }
+  List<String> availableMonths = const [];
+  bool _monthsLoaded = false;
+  bool get noAvailableMonths => _monthsLoaded && availableMonths.isEmpty;
 
   List<RegionSummary> regions = const [];
+  bool _regionsLoaded = false;
   RegionalOverview? overview;
   String? selectedMunicipalityId;
   String? destinationMunicipalityId;
   int transferBedCount = 2;
 
   List<ReceiverMunicipality> receivers = const [];
-  TransferSimulation? simulation;
+  TransferSimulation? _simulation;
+  _SimulationScenario? _simulatedScenario;
+  int _simulationVersion = 0;
+  int _regionalLoadVersion = 0;
+  int _subViewLoadVersion = 0;
   MunicipalityForecast? forecast;
   MunicipalityDetail? municipalityDetail;
   DataGovernance? governance;
@@ -69,6 +91,41 @@ class AppState extends ChangeNotifier {
   }
 
   bool get isAuthenticated => currentUser != null;
+
+  TransferSimulation? get simulation => _simulatedScenario == _selectedSimulationScenario ? _simulation : null;
+
+  ({ManagerProfile? user, String regionId, String bedType, String? referenceMonth}) get _regionalScope => (
+        user: currentUser,
+        regionId: selectedRegionId,
+        bedType: bedType,
+        referenceMonth: referenceMonth,
+      );
+
+  _SimulationScenario? get _selectedSimulationScenario {
+    final originId = selectedMunicipality?.municipalityId;
+    final destinationId = destinationMunicipalityId;
+    final regionalOverview = overview;
+    if (originId == null || destinationId == null || originId == destinationId ||
+        regionalOverview == null || regionalOverview.region.regionId != selectedRegionId ||
+        regionalOverview.bedType != bedType || regionalOverview.referenceMonth != referenceMonth) {
+      return null;
+    }
+    return (
+      regionId: selectedRegionId,
+      originId: originId,
+      destinationId: destinationId,
+      bedType: bedType,
+      referenceMonth: regionalOverview.referenceMonth,
+      bedCount: transferBedCount,
+    );
+  }
+
+  void _invalidateSimulation() {
+    _simulationVersion++;
+    _simulation = null;
+    _simulatedScenario = null;
+    simulating = false;
+  }
 
   bool hasModule(int moduleId, [String? regionCode]) {
     final user = currentUser;
@@ -173,19 +230,37 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
-  void _handleUnauthorized() {
-    currentUser = null;
+  void _clearRegionalViews() {
     overview = null;
-    regions = const [];
     receivers = const [];
-    simulation = null;
+    _invalidateSimulation();
+    _subViewLoadVersion++;
+    loadingSubView = false;
     forecast = null;
     municipalityDetail = null;
     governance = null;
     decisions = const [];
+  }
+
+  void _clearSessionData() {
+    currentUser = null;
+    _regionalLoadVersion++;
+    _clearRegionalViews();
+    loadingOverview = false;
+    regions = const [];
+    _regionsLoaded = false;
+    availableMonths = const [];
+    _monthsLoaded = false;
+    _referenceMonth = null;
+    selectedMunicipalityId = null;
+    destinationMunicipalityId = null;
     agentMessages.clear();
     agentConversationContext = null;
     agentIsLocalMode = false;
+  }
+
+  void _handleUnauthorized() {
+    _clearSessionData();
     authError = 'Sessão encerrada. Faça login novamente para continuar.';
     notifyListeners();
   }
@@ -236,64 +311,104 @@ class AppState extends ChangeNotifier {
     } catch (_) {
       // Clear local session even if server logout fails.
     }
-    currentUser = null;
-    overview = null;
-    regions = const [];
-    receivers = const [];
-    simulation = null;
-    forecast = null;
-    municipalityDetail = null;
-    governance = null;
-    decisions = const [];
-    agentMessages.clear();
-    agentConversationContext = null;
-    agentIsLocalMode = false;
+    _clearSessionData();
     errorMessage = null;
     statusMessage = null;
     authError = null;
     notifyListeners();
   }
 
-  Future<void> loadInitialData() async {
+  Future<void> loadInitialData() => _loadRegionalData(loadRegions: true);
+
+  Future<void> reloadAll() => _loadRegionalData();
+
+  Future<void> _loadRegionalData({
+    bool loadRegions = false,
+    bool refreshMonths = true,
+    AgentSuggestedAction? suggestedAction,
+  }) async {
     if (!isAuthenticated) return;
+    final request = ++_regionalLoadVersion;
+    bool isCurrent() => request == _regionalLoadVersion;
+    _clearRegionalViews();
+    if (refreshMonths) {
+      availableMonths = const [];
+      _monthsLoaded = false;
+    }
     loadingOverview = true;
     errorMessage = null;
     notifyListeners();
     try {
-      regions = await api.getRegions(bedType: bedType, month: referenceMonth);
-      final pages = allowedPages;
-      if (pages.isNotEmpty && !pages.contains(page)) {
-        page = pages.first;
+      if (loadRegions || !_regionsLoaded) {
+        final catalog = await api.getRegions(bedType: bedType);
+        if (!isCurrent()) return;
+        regions = catalog;
+        _regionsLoaded = true;
+        final pages = allowedPages;
+        if (pages.isNotEmpty && !pages.contains(page)) page = pages.first;
+        selectedRegionId = _pickAllowedRegionForPage(page);
       }
-      selectedRegionId = _pickAllowedRegionForPage(page);
-      if (_canFetchOverviewFor(selectedRegionId)) {
+
+      if (!hasModule(AppModules.forPage(page), selectedRegionId)) return;
+      final requestedMonth = suggestedAction?.referenceMonth;
+      if (refreshMonths) {
+        final months = await api.getAvailableMonths(selectedRegionId, bedType: bedType);
+        if (!isCurrent()) return;
+        availableMonths = List.unmodifiable(months);
+        _monthsLoaded = true;
+        final preferred = requestedMonth == null || requestedMonth.isEmpty
+            ? _referenceMonth
+            : requestedMonth;
+        _referenceMonth = months.contains(preferred)
+            ? preferred
+            : (months.isEmpty ? null : months.first);
+      }
+
+      if (suggestedAction != null) {
+        if (referenceMonth != null &&
+            (requestedMonth == null || requestedMonth.isEmpty || requestedMonth == referenceMonth)) {
+          selectedMunicipalityId = suggestedAction.originId;
+          destinationMunicipalityId = suggestedAction.destinationId;
+          transferBedCount = suggestedAction.bedCount > 0 ? suggestedAction.bedCount : 1;
+        } else {
+          statusMessage = 'A competência da sugestão está indisponível para este recorte.';
+        }
+      }
+
+      if (referenceMonth != null && _canFetchOverviewFor(selectedRegionId)) {
         await _fetchOverview();
-      } else {
-        overview = null;
       }
     } on ApiException catch (e) {
-      errorMessage = e.message;
+      if (isCurrent()) errorMessage = e.message;
     } catch (_) {
-      errorMessage = 'Não foi possível carregar os dados regionais.';
+      if (isCurrent()) errorMessage = 'Não foi possível carregar os dados regionais.';
     } finally {
-      loadingOverview = false;
-      notifyListeners();
+      if (isCurrent()) {
+        if (!_monthsLoaded) _referenceMonth = null;
+        loadingOverview = false;
+        notifyListeners();
+      }
     }
-    if (isAuthenticated) {
-      await _loadActivePageData();
-    }
+    if (isCurrent()) await _loadActivePageData();
   }
 
   Future<void> _fetchOverview() async {
-    overview = await api.getRegionalOverview(
-      selectedRegionId,
-      bedType: bedType,
-      month: referenceMonth,
+    final scope = _regionalScope;
+    final version = _regionalLoadVersion;
+    final regionalOverview = await api.getRegionalOverview(
+      scope.regionId,
+      bedType: scope.bedType,
+      month: scope.referenceMonth,
     );
+    if (version != _regionalLoadVersion || scope != _regionalScope) return;
+
+    final previousScenario = _selectedSimulationScenario;
+    overview = regionalOverview;
     final list = overview!.municipalities;
     if (list.isEmpty) {
       selectedMunicipalityId = null;
       destinationMunicipalityId = null;
+      _invalidateSimulation();
       return;
     }
     final stillValid = selectedMunicipalityId != null &&
@@ -304,14 +419,18 @@ class AppState extends ChangeNotifier {
           : list.first.municipalityId;
     }
     _syncDestinationWithRegion();
+    if (previousScenario != _selectedSimulationScenario) _invalidateSimulation();
   }
 
-  void _syncDestinationWithRegion() {
+  void _syncDestinationWithRegion({bool allowFallback = false}) {
     final list = municipalities;
     final currentDestValid = destinationMunicipalityId != null &&
         destinationMunicipalityId != selectedMunicipalityId &&
         list.any((m) => m.municipalityId == destinationMunicipalityId);
     if (currentDestValid) return;
+
+    destinationMunicipalityId = null;
+    if (!allowFallback) return;
 
     if (receivers.isNotEmpty && receivers.first.municipalityId != selectedMunicipalityId) {
       destinationMunicipalityId = receivers.first.municipalityId;
@@ -323,11 +442,14 @@ class AppState extends ChangeNotifier {
         return;
       }
     }
-    destinationMunicipalityId = null;
   }
 
   Future<void> go(PageId target) async {
     if (!hasAnyModule(AppModules.forPage(target))) return;
+    if (page != target) {
+      _subViewLoadVersion++;
+      loadingSubView = false;
+    }
     page = target;
     errorMessage = null;
     final nextRegion = _pickAllowedRegionForPage(target);
@@ -335,8 +457,12 @@ class AppState extends ChangeNotifier {
       selectedRegionId = nextRegion;
       selectedMunicipalityId = null;
       destinationMunicipalityId = null;
-      simulation = null;
+      _invalidateSimulation();
       receivers = const [];
+      await reloadAll();
+      return;
+    }
+    if (!loadingOverview && overview == null && referenceMonth != null && target == PageId.overview) {
       await reloadAll();
       return;
     }
@@ -350,7 +476,7 @@ class AppState extends ChangeNotifier {
     selectedRegionId = regionId;
     selectedMunicipalityId = null;
     destinationMunicipalityId = null;
-    simulation = null;
+    _invalidateSimulation();
     receivers = const [];
     await reloadAll();
   }
@@ -368,12 +494,18 @@ class AppState extends ChangeNotifier {
   Future<void> setBedType(String newBedType) async {
     if (newBedType == bedType) return;
     bedType = newBedType;
-    simulation = null;
-    await loadInitialData();
+    await reloadAll();
+  }
+
+  Future<void> setReferenceMonth(String month) async {
+    if (!availableMonths.contains(month) || month == referenceMonth) return;
+    _referenceMonth = month;
+    await _loadRegionalData(refreshMonths: false);
   }
 
   Future<void> openMunicipality(String municipalityId, {PageId target = PageId.cities}) async {
     if (!hasModule(AppModules.forPage(target), selectedRegionId)) return;
+    _invalidateSimulation();
     selectedMunicipalityId = municipalityId;
     _syncDestinationWithRegion();
     page = target;
@@ -383,6 +515,7 @@ class AppState extends ChangeNotifier {
 
   Future<void> openSimulationForMunicipality(String originId, {String? preferredDestinationId, int? beds}) async {
     if (!hasModule(AppModules.planning, selectedRegionId)) return;
+    _invalidateSimulation();
     selectedMunicipalityId = originId;
     if (preferredDestinationId != null) {
       destinationMunicipalityId = preferredDestinationId;
@@ -397,6 +530,7 @@ class AppState extends ChangeNotifier {
 
   Future<void> setSelectedMunicipality(String municipalityId) async {
     if (municipalityId == selectedMunicipalityId) return;
+    _invalidateSimulation();
     selectedMunicipalityId = municipalityId;
     _syncDestinationWithRegion();
     notifyListeners();
@@ -405,6 +539,7 @@ class AppState extends ChangeNotifier {
 
   Future<void> selectPlanningOrigin(String originId) async {
     if (originId == selectedMunicipalityId) return;
+    _invalidateSimulation();
     selectedMunicipalityId = originId;
     destinationMunicipalityId = null;
     notifyListeners();
@@ -413,51 +548,26 @@ class AppState extends ChangeNotifier {
 
   Future<void> selectPlanningDestination(String destinationId) async {
     if (destinationId == destinationMunicipalityId) return;
+    _invalidateSimulation();
     destinationMunicipalityId = destinationId;
     notifyListeners();
     await runSimulation();
   }
 
-  Future<void> setTransferBedCount(int count) async {
+  Future<void> setTransferBedCount(int count, {bool recalculate = true}) async {
     final safe = count < 1 ? 1 : count;
-    if (safe == transferBedCount && simulation != null) return;
-    transferBedCount = safe;
-    notifyListeners();
-    await runSimulation();
-  }
-
-  Future<void> reloadAll() async {
-    if (!isAuthenticated) return;
-    loadingOverview = true;
-    errorMessage = null;
-    notifyListeners();
-    try {
-      if (_canFetchOverviewFor(selectedRegionId)) {
-        await _fetchOverview();
-      } else {
-        overview = null;
-      }
-    } on ApiException catch (e) {
-      errorMessage = e.message;
-    } catch (_) {
-      errorMessage = 'Falha ao atualizar os dados da região.';
-    } finally {
-      loadingOverview = false;
+    if (safe != transferBedCount) {
+      transferBedCount = safe;
+      _invalidateSimulation();
       notifyListeners();
     }
-    if (isAuthenticated) {
-      await _loadActivePageData();
-    }
+    if (recalculate && simulation == null && !simulating) await runSimulation();
   }
 
   Future<void> _loadActivePageData() async {
-    if (!isAuthenticated) return;
+    if (!isAuthenticated || loadingOverview || (referenceMonth == null && page != PageId.data)) return;
     switch (page) {
       case PageId.overview:
-        if (overview == null && hasModule(AppModules.overview, selectedRegionId)) {
-          await _fetchOverview();
-          notifyListeners();
-        }
         return;
       case PageId.map:
         if (hasModule(AppModules.map, selectedRegionId)) {
@@ -482,186 +592,206 @@ class AppState extends ChangeNotifier {
     }
   }
 
-  Future<void> _loadReceivers() async {
-    final originId = selectedMunicipality?.municipalityId;
-    if (originId == null) {
-      receivers = const [];
-      notifyListeners();
-      return;
-    }
+  Future<void> _loadSubView<T>(
+    Future<T> Function() load,
+    void Function(T) apply, {
+    required String failureMessage,
+  }) async {
+    final request = ++_subViewLoadVersion;
     loadingSubView = true;
     notifyListeners();
     try {
-      receivers = await api.getReceivers(originId, bedType: bedType, month: referenceMonth);
+      final result = await load();
+      if (request == _subViewLoadVersion) apply(result);
     } on ApiException catch (e) {
-      errorMessage = e.message;
-      receivers = const [];
+      if (request == _subViewLoadVersion) errorMessage = e.message;
     } catch (_) {
-      receivers = const [];
+      if (request == _subViewLoadVersion) errorMessage = failureMessage;
     } finally {
-      loadingSubView = false;
-      notifyListeners();
+      if (request == _subViewLoadVersion) {
+        loadingSubView = false;
+        notifyListeners();
+      }
     }
   }
 
-  Future<void> _loadForecast() async {
-    loadingSubView = true;
-    notifyListeners();
-    try {
-      forecast = await api.getMunicipalityForecast(
+  Future<void> _loadReceivers() async {
+    receivers = const [];
+    final originId = selectedMunicipality?.municipalityId;
+    if (originId == null) return;
+    await _loadSubView(
+      () => api.getReceivers(originId, bedType: bedType, month: referenceMonth),
+      (result) => receivers = result,
+      failureMessage: 'Não foi possível carregar os municípios receptores.',
+    );
+  }
+
+  Future<void> _loadForecast() {
+    forecast = null;
+    return _loadSubView(
+      () => api.getMunicipalityForecast(
         selectedRegionId,
         municipalityId: selectedMunicipality?.municipalityId,
         bedType: bedType,
         month: referenceMonth,
-      );
-    } on ApiException catch (e) {
-      errorMessage = e.message;
-    } catch (_) {
-      errorMessage = 'Não foi possível carregar a previsão de 7 dias.';
-    } finally {
-      loadingSubView = false;
-      notifyListeners();
-    }
+      ),
+      (result) => forecast = result,
+      failureMessage: 'Não foi possível carregar a previsão de 7 dias.',
+    );
   }
 
   Future<void> _loadMunicipalityDetail() async {
+    municipalityDetail = null;
     final munId = selectedMunicipality?.municipalityId;
-    if (munId == null) {
-      municipalityDetail = null;
-      notifyListeners();
-      return;
-    }
-    loadingSubView = true;
-    notifyListeners();
-    try {
-      municipalityDetail = await api.getMunicipalityDetail(
-        munId,
-        bedType: bedType,
-        month: referenceMonth,
-      );
-    } on ApiException catch (e) {
-      errorMessage = e.message;
-    } catch (_) {
-      errorMessage = 'Não foi possível carregar o diagnóstico municipal.';
-    } finally {
-      loadingSubView = false;
-      notifyListeners();
-    }
+    if (munId == null) return;
+    await _loadSubView(
+      () => api.getMunicipalityDetail(munId, bedType: bedType, month: referenceMonth),
+      (result) => municipalityDetail = result,
+      failureMessage: 'Não foi possível carregar o diagnóstico municipal.',
+    );
   }
 
   Future<void> _loadPlanningData({required bool keepDestination}) async {
+    final request = ++_subViewLoadVersion;
+    _invalidateSimulation();
+    receivers = const [];
     final originId = selectedMunicipality?.municipalityId;
     if (originId == null) {
-      receivers = const [];
-      simulation = null;
+      loadingSubView = false;
       notifyListeners();
       return;
     }
+
+    final scope = _regionalScope;
+    final simulationVersion = _simulationVersion;
+    bool isCurrent() => request == _subViewLoadVersion &&
+        page == PageId.planning &&
+        scope == _regionalScope &&
+        originId == selectedMunicipality?.municipalityId;
+
     loadingSubView = true;
     notifyListeners();
     try {
-      receivers = await api.getReceivers(originId, bedType: bedType, month: referenceMonth);
-      final destStillValid = keepDestination &&
-          destinationMunicipalityId != null &&
-          destinationMunicipalityId != originId &&
-          (receivers.any((r) => r.municipalityId == destinationMunicipalityId) ||
-              municipalities.any((m) => m.municipalityId == destinationMunicipalityId));
+      final candidates = await api.getReceivers(originId, bedType: scope.bedType, month: scope.referenceMonth);
+      if (!isCurrent()) return;
+      receivers = candidates;
+      final selectedDestination = destinationMunicipalityId;
+      final keepSelection = keepDestination || simulationVersion != _simulationVersion;
+      final destinationIsValid = keepSelection &&
+          selectedDestination != null &&
+          selectedDestination != originId &&
+          (receivers.any((r) => r.municipalityId == selectedDestination) ||
+              municipalities.any((m) => m.municipalityId == selectedDestination));
 
-      if (!destStillValid) {
+      if (!destinationIsValid) {
         if (receivers.isNotEmpty) {
           destinationMunicipalityId = receivers.first.municipalityId;
         } else {
-          _syncDestinationWithRegion();
+          _syncDestinationWithRegion(allowFallback: true);
         }
       }
     } on ApiException catch (e) {
-      errorMessage = e.message;
-      receivers = const [];
+      if (isCurrent()) errorMessage = e.message;
     } catch (_) {
-      receivers = const [];
+      // Os municípios do recorte continuam disponíveis se a consulta de receptores falhar.
     } finally {
-      loadingSubView = false;
-      notifyListeners();
+      if (request == _subViewLoadVersion) {
+        loadingSubView = false;
+        notifyListeners();
+      }
     }
-    if (canRunSimulation) {
+    if (isCurrent() && simulationVersion == _simulationVersion && canRunSimulation) {
       await runSimulation();
-    } else {
-      simulation = null;
-      notifyListeners();
     }
   }
 
   Future<void> runSimulation() async {
-    if (!canRunSimulation || !hasModule(AppModules.planning, selectedRegionId)) {
-      simulation = null;
+    final scenario = _selectedSimulationScenario;
+    _invalidateSimulation();
+    if (scenario == null || !canRunSimulation || !hasModule(AppModules.planning, scenario.regionId)) {
       notifyListeners();
       return;
     }
-    final originId = selectedMunicipality?.municipalityId;
-    final destId = destinationMunicipalityId;
-    if (originId == null || destId == null || originId == destId) {
-      simulation = null;
-      notifyListeners();
-      return;
-    }
+
+    final version = _simulationVersion;
+    bool isCurrent() => version == _simulationVersion && scenario == _selectedSimulationScenario;
     simulating = true;
     errorMessage = null;
     notifyListeners();
     try {
-      simulation = await api.simulateTransfer(
-        originId: originId,
-        destinationId: destId,
-        bedType: bedType,
-        bedCount: transferBedCount,
-        referenceMonth: referenceMonth,
+      final result = await api.simulateTransfer(
+        originId: scenario.originId,
+        destinationId: scenario.destinationId,
+        bedType: scenario.bedType,
+        bedCount: scenario.bedCount,
+        referenceMonth: scenario.referenceMonth,
       );
+      if (!isCurrent()) return;
+      if (result.originId != scenario.originId ||
+          result.destinationId != scenario.destinationId ||
+          result.bedType != scenario.bedType ||
+          result.referenceMonth != scenario.referenceMonth ||
+          result.bedCount != scenario.bedCount) {
+        errorMessage = 'O resultado recebido não corresponde aos parâmetros selecionados.';
+        return;
+      }
+      _simulation = result;
+      _simulatedScenario = scenario;
     } on ApiException catch (e) {
-      errorMessage = e.message;
-      simulation = null;
+      if (isCurrent()) errorMessage = e.message;
     } catch (_) {
-      errorMessage = 'Não foi possível executar a simulação de transferência.';
+      if (isCurrent()) errorMessage = 'Não foi possível executar a simulação de transferência.';
     } finally {
-      simulating = false;
-      notifyListeners();
+      if (version == _simulationVersion) {
+        simulating = false;
+        notifyListeners();
+      }
     }
   }
 
   Future<TransferDecisionRecord?> submitDecision(String decision, {String? note}) async {
-    if (decision == 'approved' && !canApproveTransfer) return null;
-    if (decision == 'rejected' && !canRejectTransfer) return null;
-    if (!hasModule(AppModules.planning, selectedRegionId)) return null;
+    final scenario = _simulatedScenario;
+    final result = simulation;
+    if (deciding || simulating || resetting || scenario == null || result == null ||
+        !hasModule(AppModules.planning, scenario.regionId)) return null;
+    final permitted = switch (decision) {
+      'approved' => canApproveTransfer && result.feasible,
+      'rejected' => canRejectTransfer,
+      _ => false,
+    };
+    if (!permitted) return null;
 
-    final originId = selectedMunicipality?.municipalityId;
-    final destId = destinationMunicipalityId;
-    if (originId == null || destId == null || originId == destId) return null;
-
+    final user = currentUser;
     deciding = true;
     errorMessage = null;
     statusMessage = null;
     notifyListeners();
     try {
       final record = await api.recordTransferDecision(
-        originId: originId,
-        destinationId: destId,
-        bedType: bedType,
-        bedCount: transferBedCount,
+        originId: scenario.originId,
+        destinationId: scenario.destinationId,
+        bedType: scenario.bedType,
+        bedCount: scenario.bedCount,
         decision: decision,
-        referenceMonth: referenceMonth,
+        referenceMonth: scenario.referenceMonth,
         note: note,
       );
+      if (!identical(currentUser, user)) return record;
+
+      _invalidateSimulation();
       statusMessage = decision == 'approved'
-          ? 'Transferência aprovada (Simulado): ${record.originName} (${fmtPercent(record.originRateBefore)} → ${fmtPercent(record.originRateAfter)}) e ${record.destinationName} (${fmtPercent(record.destinationRateBefore)} → ${fmtPercent(record.destinationRateAfter)}).'
-          : 'Sugestão recusada. A ocupação dos municípios foi mantida inalterada.';
-      if (_canFetchOverviewFor(selectedRegionId)) {
-        await _fetchOverview();
-      }
-      await _loadPlanningData(keepDestination: true);
+          ? 'Transferência aprovada (Simulado). '
+              '${record.forecastMonth == null ? '' : 'Janela de ${fmtMonthLabel(record.forecastMonth!)}. '}'
+              '${record.originName} (${fmtProjectedPressure(record.originRateBefore)} → ${fmtProjectedPressure(record.originRateAfter)}) e '
+              '${record.destinationName} (${fmtProjectedPressure(record.destinationRateBefore)} → ${fmtProjectedPressure(record.destinationRateAfter)}).'
+          : 'Sugestão recusada.';
+      await reloadAll();
       return record;
     } on ApiException catch (e) {
-      errorMessage = e.message;
+      if (identical(currentUser, user)) errorMessage = e.message;
       return null;
     } catch (_) {
-      errorMessage = 'Não foi possível registrar a decisão do gestor.';
+      if (identical(currentUser, user)) errorMessage = 'Não foi possível registrar a decisão do gestor.';
       return null;
     } finally {
       deciding = false;
@@ -670,27 +800,27 @@ class AppState extends ChangeNotifier {
   }
 
   Future<void> _loadGovernance() async {
-    loadingSubView = true;
-    notifyListeners();
-    try {
-      governance = await api.getDataGovernance(month: referenceMonth);
-      if (canViewDecisionHistory) {
-        decisions = await api.getTransferDecisions(regionId: selectedRegionId);
-      } else {
-        decisions = const [];
-      }
-    } on ApiException catch (e) {
-      errorMessage = e.message;
-    } catch (_) {
-      errorMessage = 'Não foi possível carregar os metadados de governança.';
-    } finally {
-      loadingSubView = false;
-      notifyListeners();
-    }
+    final scope = _regionalScope;
+    await _loadSubView(
+      () => api.getDataGovernance(
+        month: scope.referenceMonth,
+        regionId: scope.referenceMonth == null ? null : scope.regionId,
+        bedType: scope.bedType,
+      ),
+      (result) => governance = result,
+      failureMessage: 'Não foi possível carregar os metadados de governança.',
+    );
+    if (scope != _regionalScope || page != PageId.data || loadingOverview || !canViewDecisionHistory || governance == null) return;
+    await _loadSubView(
+      () => api.getTransferDecisions(regionId: scope.regionId),
+      (result) => decisions = result,
+      failureMessage: 'Não foi possível carregar o histórico de decisões.',
+    );
   }
 
   Future<DemoResetResult?> resetDemo() async {
     if (!canResetDemo) return null;
+    _invalidateSimulation();
     resetting = true;
     errorMessage = null;
     statusMessage = null;
@@ -700,10 +830,7 @@ class AppState extends ChangeNotifier {
       statusMessage = result.message.isNotEmpty
           ? result.message
           : 'Cenário demonstrativo restaurado com sucesso.';
-      if (_canFetchOverviewFor(selectedRegionId)) {
-        await _fetchOverview();
-      }
-      await _loadActivePageData();
+      await reloadAll();
       return result;
     } on ApiException catch (e) {
       errorMessage = e.message;
@@ -792,29 +919,14 @@ class AppState extends ChangeNotifier {
         ? action.regionId!
         : selectedRegionId;
     if (!hasModule(AppModules.planning, targetRegion)) return;
-    var needsOverviewReload = false;
     if (targetRegion != selectedRegionId) {
       selectedRegionId = targetRegion;
-      needsOverviewReload = true;
+      selectedMunicipalityId = null;
+      destinationMunicipalityId = null;
     }
-    if (action.bedType.isNotEmpty && action.bedType != bedType) {
-      bedType = action.bedType;
-      needsOverviewReload = true;
-    }
-    if (action.referenceMonth.isNotEmpty && action.referenceMonth != referenceMonth) {
-      referenceMonth = action.referenceMonth;
-      needsOverviewReload = true;
-    }
-    selectedMunicipalityId = action.originId;
-    destinationMunicipalityId = action.destinationId;
-    transferBedCount = action.bedCount > 0 ? action.bedCount : 1;
+    if (action.bedType.isNotEmpty) bedType = action.bedType;
     page = PageId.planning;
-    notifyListeners();
-
-    if (needsOverviewReload && _canFetchOverviewFor(selectedRegionId)) {
-      await _fetchOverview();
-    }
-    await _loadPlanningData(keepDestination: true);
+    await _loadRegionalData(suggestedAction: action);
   }
 }
 

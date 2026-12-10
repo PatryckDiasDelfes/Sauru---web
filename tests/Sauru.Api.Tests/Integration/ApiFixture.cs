@@ -33,9 +33,20 @@ public class ApiFixture : WebApplicationFactory<Program>
             throw new InvalidOperationException("SAURU_TEST_DB_PREFIX inválido.");
 
         var password = Environment.GetEnvironmentVariable("POSTGRES_PASSWORD") ?? "sauru_dev";
+        var portSetting = Environment.GetEnvironmentVariable("SAURU_TEST_DB_PORT") ?? "5441";
+        if (!int.TryParse(portSetting, out var port) || port is < 1 or > 65535)
+            throw new InvalidOperationException("SAURU_TEST_DB_PORT inválida.");
+
         _databaseName = $"{prefix}_{Guid.NewGuid():N}"[..Math.Min(prefix.Length + 13, 60)].ToLowerInvariant();
-        _connectionString =
-            $"Host=localhost;Port=5441;Database={_databaseName};Username=sauru;Password={password};Search Path=sauru";
+        _connectionString = new NpgsqlConnectionStringBuilder
+        {
+            Host = Environment.GetEnvironmentVariable("SAURU_TEST_DB_HOST") ?? "localhost",
+            Port = port,
+            Database = _databaseName,
+            Username = "sauru",
+            Password = password,
+            SearchPath = "sauru"
+        }.ConnectionString;
 
         RecreateAndSeedDatabase();
     }
@@ -221,6 +232,32 @@ public class ApiFixture : WebApplicationFactory<Program>
               ('2026-06', '420300', 'X',   'urgencia', 449, 32, 1966, 446, 17, 650000.00)
             ON CONFLICT DO NOTHING;
             """);
+
+        // Additional months exercise coverage by bed type, explicit zeros and missing rows.
+        conn.Execute("""
+            INSERT INTO sauru.monthly_bed
+              (reference_month, cnes, ibge6, bed_group_code, bed_type_code, existing_beds, sus_beds, non_sus_beds)
+            VALUES
+              ('2026-07', '2379767', '420360', '3', '75', 10, 10, 0),
+              ('2026-07', '2560771', '420900', '3', '75', 20, 20, 0),
+              ('2026-08', '2379767', '420360', '2', '33', 32, 26, 6),
+              ('2026-09', '2379767', '420360', '3', '75', 10, 10, 0),
+              ('2026-10', '2379767', '420360', '3', '75', 10, 0, 10),
+              ('2027-01', '2379767', '420360', '3', '75', 10, 10, 0),
+              ('2027-01', '2560771', '420900', '3', '75', 40, 40, 0)
+            ON CONFLICT DO NOTHING;
+
+            INSERT INTO sauru.monthly_admission
+              (reference_month, ibge6, cid_chapter, care_character, admissions, icu_admissions, patient_days, icu_days, deaths, total_value)
+            VALUES
+              ('2026-07', '420360', 'X', 'urgencia', 0, 0, 0, 0, 0, 0),
+              ('2026-08', '420360', 'X', 'urgencia', 1, 0, 4, 0, 0, 0),
+              ('2026-09', '420900', 'X', 'urgencia', 1, 1, 4, 2, 0, 0),
+              ('2026-10', '420360', 'X', 'urgencia', 1, 1, 4, 2, 0, 0),
+              ('2027-01', '420360', 'X', 'urgencia', 240, 60, 1200, 279, 0, 0),
+              ('2027-01', '420900', 'X', 'urgencia', 540, 90, 2200, 806, 0, 0)
+            ON CONFLICT DO NOTHING;
+        """);
 
         // Patient flows (SIH/SUS)
         conn.Execute("""

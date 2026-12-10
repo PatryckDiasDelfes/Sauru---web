@@ -13,7 +13,7 @@ class DataPage extends StatefulWidget {
 class _DataPageState extends State<DataPage> {
   String _query = '';
 
-  static const _headers = ['FONTE', 'CONJUNTO', 'PERÍODO', 'COMPLETUDE', 'REGISTROS', 'STATUS'];
+  static const _headers = ['FONTE', 'CONJUNTO', 'PERÍODO', 'VALIDAÇÃO', 'REGISTROS', 'STATUS'];
 
   @override
   Widget build(BuildContext context) {
@@ -22,25 +22,27 @@ class _DataPageState extends State<DataPage> {
     final decisions = s.decisions.isNotEmpty ? s.decisions : (gov?.recentDecisions ?? const <TransferDecisionRecord>[]);
 
     if (gov == null) {
-      return const EmptyPanel(
-        title: 'Carregando governança e transparência',
-        message: 'Consultando catálogo de fontes oficiais carregadas no banco PostgreSQL.',
+      return EmptyPanel(
+        title: s.loadingSubView ? 'Carregando governança e transparência' : 'Governança indisponível',
+        message: s.loadingSubView ? 'Consultando cargas de dados no PostgreSQL.' : 'Confira o estado da carga.',
       );
     }
 
+    final coverage = gov.coverage;
     final q = _query.trim().toLowerCase();
     final filtered = gov.sources.where((item) {
       if (q.isEmpty) return true;
       return item.source.toLowerCase().contains(q) ||
           item.dataset.toLowerCase().contains(q) ||
-          item.kind.toLowerCase().contains(q);
+          item.kind.toLowerCase().contains(q) ||
+          (item.sourceReference?.toLowerCase().contains(q) ?? false);
     }).toList();
 
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       const PageHeading(
         eyebrow: 'GOVERNANÇA E TRANSPARÊNCIA (RN-10)',
         title: 'Dados e indicadores',
-        subtitle: 'Origem oficial, volumetria carregada no banco e auditoria de decisões simuladas.',
+        subtitle: 'Origem das cargas, cobertura do recorte e histórico de decisões simuladas.',
         trailing: SourceBadge('CNES · SIH/SUS · IBGE'),
       ),
       Panel(
@@ -62,6 +64,19 @@ class _DataPageState extends State<DataPage> {
         ]),
       ),
       const SizedBox(height: 16),
+      if (coverage != null) ...[
+        Note(
+          key: const Key('demo_data_coverage'),
+          strong: coverage.meetsMinimumCoverage
+              ? 'Cobertura mínima da demonstração disponível'
+              : 'Cobertura incompleta para a demonstração',
+          text: 'CIR ${coverage.regionId} · ${fmtMonthLabel(coverage.referenceMonth)} · ${BedTypes.label(coverage.bedType)}. '
+              '${coverage.municipalitiesWithBedsAndAdmissions} de ${coverage.registeredMunicipalities} municípios com leitos SUS e dados de internação. '
+              '${coverage.hasRegionalFlow ? 'Há fluxo histórico entre esses municípios.' : 'Falta fluxo histórico entre esses municípios.'}',
+          warning: !coverage.meetsMinimumCoverage,
+        ),
+        const SizedBox(height: 16),
+      ],
       ResponsiveGrid(minItemWidth: 220, children: [
         StatTile(
           label: 'REGISTROS CARREGADOS',
@@ -70,18 +85,18 @@ class _DataPageState extends State<DataPage> {
           valueColor: C.green,
         ),
         StatTile(
-          label: 'FONTES OFICIAIS',
+          label: 'CONJUNTOS IMPORTADOS',
           value: '${gov.sources.length}',
           foot: 'CNES, SIH/SUS, IBGE e referências',
         ),
         StatTile(
           label: 'COMPETÊNCIA BASE',
-          value: fmtMonthLabel(gov.referenceMonth),
-          foot: 'mês fechado de referência',
+        value: s.referenceMonthLabel,
+        foot: 'mês fechado de referência',
         ),
         StatTile(
           label: 'ÚLTIMA CARGA',
-          value: gov.lastLoadedAt != null ? fmtDateTimePtBr(gov.lastLoadedAt!).split(' ').first : 'Ativa',
+          value: gov.lastLoadedAt != null ? fmtDateTimePtBr(gov.lastLoadedAt!).split(' ').first : 'Sem carga',
           foot: gov.lastLoadedAt != null ? fmtDateTimePtBr(gov.lastLoadedAt!) : 'PostgreSQL operacional',
         ),
       ]),
@@ -89,8 +104,8 @@ class _DataPageState extends State<DataPage> {
       Panel(
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           PanelHead(
-            'Catálogo de fontes oficiais carregadas',
-            subtitle: 'Tabelas oficiais mantidas imutáveis no PostgreSQL',
+            'Catálogo de conjuntos importados',
+            subtitle: 'Fonte de referência, origem declarada e contagem por conjunto',
             trailing: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 260),
               child: TextField(
@@ -121,9 +136,10 @@ class _DataPageState extends State<DataPage> {
                       ]),
                       const SizedBox(height: 4),
                       Text(item.dataset, style: const TextStyle(fontSize: 13)),
+                      _originDetails(item),
                       const SizedBox(height: 4),
                       Text(
-                        '${item.period} · Completude ${item.completeness} · ${fmtInt(item.recordCount)} registros',
+                        '${item.period} · ${item.completeness} · ${fmtInt(item.recordCount)} registros',
                         style: const TextStyle(color: C.muted, fontSize: 12),
                       ),
                     ]),
@@ -156,7 +172,13 @@ class _DataPageState extends State<DataPage> {
                     decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: C.line))),
                     children: [
                       Padding(padding: const EdgeInsets.symmetric(vertical: 12), child: Text(item.source, style: const TextStyle(fontWeight: FontWeight.w700))),
-                      Padding(padding: const EdgeInsets.symmetric(vertical: 12), child: Text(item.dataset)),
+                      Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 12),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [Text(item.dataset), _originDetails(item)],
+                        ),
+                      ),
                       Padding(padding: const EdgeInsets.symmetric(vertical: 12), child: Text(item.period)),
                       Padding(padding: const EdgeInsets.symmetric(vertical: 12), child: Text(item.completeness)),
                       Padding(padding: const EdgeInsets.symmetric(vertical: 12), child: Text(fmtInt(item.recordCount))),
@@ -167,9 +189,14 @@ class _DataPageState extends State<DataPage> {
             );
           }),
           if (filtered.isEmpty)
-            const Padding(
-              padding: EdgeInsets.all(20),
-              child: Center(child: Text('Nenhuma fonte encontrada para o filtro informado.', style: TextStyle(color: C.muted))),
+            Padding(
+              padding: const EdgeInsets.all(20),
+              child: Center(
+                child: Text(
+                  gov.sources.isEmpty ? 'Nenhum conjunto importado.' : 'Nenhum conjunto encontrado para o filtro.',
+                  style: const TextStyle(color: C.muted),
+                ),
+              ),
             ),
         ]),
       ),
@@ -178,7 +205,7 @@ class _DataPageState extends State<DataPage> {
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           PanelHead(
             'Histórico de decisões de remanejamento (RN-09)',
-            subtitle: 'Ajustes registrados pelo gestor sobre a base oficial sem alterar dados originais do SUS',
+            subtitle: 'Aprovações e recusas por competência ou janela projetada',
             trailing: const SimulatedBadge(label: 'Simulado · Auditoria'),
           ),
           if (!s.canViewDecisionHistory)
@@ -214,8 +241,9 @@ class _DataPageState extends State<DataPage> {
                       ]),
                       const SizedBox(height: 3),
                       Text(
-                        'Origem: ${fmtPercent(d.originRateBefore)} → ${fmtPercent(d.originRateAfter)} · '
-                        'Destino: ${fmtPercent(d.destinationRateBefore)} → ${fmtPercent(d.destinationRateAfter)} · '
+                        '${d.forecastMonth == null ? 'Base ${fmtMonthLabel(d.referenceMonth)}' : 'Janela ${fmtMonthLabel(d.forecastMonth!)}'} · '
+                        'Origem ${fmtProjectedPressure(d.originRateBefore)} → ${fmtProjectedPressure(d.originRateAfter)} · '
+                        'Destino ${fmtProjectedPressure(d.destinationRateBefore)} → ${fmtProjectedPressure(d.destinationRateAfter)} · '
                         '${fmtKm(d.distanceKm)} · ${fmtDateTimePtBr(d.decidedAt)}',
                         style: const TextStyle(color: C.muted, fontSize: 12),
                       ),
@@ -227,6 +255,18 @@ class _DataPageState extends State<DataPage> {
         ]),
       ),
     ]);
+  }
+
+  Widget _originDetails(DataSourceItem item) {
+    final reference = item.sourceReference;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(item.kind, style: const TextStyle(color: C.muted, fontSize: 12)),
+        if (reference != null)
+          Text(reference, style: const TextStyle(color: C.muted, fontSize: 12)),
+      ],
+    );
   }
 
   Widget _statusPill(String status) {

@@ -22,6 +22,7 @@ abstract class SauruApiClient {
   Future<void> logout();
   Future<ManagerProfile> getMe();
   Future<List<RegionSummary>> getRegions({String? bedType, String? month});
+  Future<List<String>> getAvailableMonths(String regionCode, {required String bedType});
   Future<RegionalOverview> getRegionalOverview(String regionCode, {String? bedType, String? month});
   Future<MunicipalityForecast> getMunicipalityForecast(
     String regionCode, {
@@ -49,7 +50,7 @@ abstract class SauruApiClient {
   });
   Future<List<TransferDecisionRecord>> getTransferDecisions({String? regionId});
   Future<DemoResetResult> resetDemo();
-  Future<DataGovernance> getDataGovernance({String? month});
+  Future<DataGovernance> getDataGovernance({String? month, String? regionId, String? bedType});
   Future<AgentStatus> getAgentStatus();
   Future<AgentChatResult> sendAgentMessage({
     required String message,
@@ -266,6 +267,12 @@ class HttpSauruApiClient implements SauruApiClient {
   }
 
   @override
+  Future<List<String>> getAvailableMonths(String regionCode, {required String bedType}) async {
+    final list = await _get('/regions/$regionCode/months', {'bedType': bedType}) as List<dynamic>;
+    return list.cast<String>();
+  }
+
+  @override
   Future<RegionalOverview> getRegionalOverview(String regionCode, {String? bedType, String? month}) async {
     final json = await _get('/regions/$regionCode/overview', {'bedType': bedType, 'month': month}) as Map<String, dynamic>;
     return RegionalOverview.fromJson(json);
@@ -351,8 +358,12 @@ class HttpSauruApiClient implements SauruApiClient {
   }
 
   @override
-  Future<DataGovernance> getDataGovernance({String? month}) async {
-    final json = await _get('/data/governance', {'month': month}) as Map<String, dynamic>;
+  Future<DataGovernance> getDataGovernance({String? month, String? regionId, String? bedType}) async {
+    final json = await _get('/data/governance', {
+      'month': month,
+      'regionId': regionId,
+      'bedType': bedType,
+    }) as Map<String, dynamic>;
     return DataGovernance.fromJson(json);
   }
 

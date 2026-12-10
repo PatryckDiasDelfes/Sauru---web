@@ -178,6 +178,7 @@ class SelectDropdown extends StatelessWidget {
   final List<SelectOption> options;
   final ValueChanged<String> onChanged;
   final String? label;
+  final String hint;
   final bool compact;
   final bool expand;
   final Key? dropdownKey;
@@ -188,6 +189,7 @@ class SelectDropdown extends StatelessWidget {
     required this.options,
     required this.onChanged,
     this.label,
+    this.hint = 'Sem opções',
     this.compact = false,
     this.expand = false,
     this.dropdownKey,
@@ -212,7 +214,7 @@ class SelectDropdown extends StatelessWidget {
             isExpanded: expand,
             padding: EdgeInsets.symmetric(vertical: compact ? 6 : 10),
             borderRadius: BorderRadius.circular(10),
-            hint: const Text('Sem opções', style: TextStyle(fontSize: 13, color: C.muted)),
+            hint: Text(hint, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 13, color: C.muted)),
             items: [
               for (final o in options)
                 DropdownMenuItem(

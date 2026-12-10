@@ -128,16 +128,7 @@ public class ForecastService(
 
         foreach (var snap in withBeds)
         {
-            var (occupiedBeds, hasAdjustment) = HealthRepository.ComputeEffectiveOccupied(
-                snap.TotalBeds, snap.NonIcuTotalBeds, snap.PatientDays, snap.IcuDays,
-                snap.ApprovedOutgoingBeds, snap.ApprovedIncomingBeds, effectiveBedType, daysInMonth);
-
-            var currentIndicator = OccupancyCalculator.BuildIndicator(
-                effectiveBedType,
-                occupiedBeds,
-                snap.TotalBeds,
-                source: "CNES + SIH/SUS",
-                simulated: hasAdjustment);
+            var currentIndicator = snap.BuildOccupancyIndicator(effectiveBedType, daysInMonth);
 
             var munHistory = historyByIbge.GetValueOrDefault(snap.Ibge6, []);
             var (historicalSameMonthAvg, recentTrendRatio) = ComputeHistoricalAndTrend(
@@ -146,15 +137,16 @@ public class ForecastService(
             var forecast = OccupancyCalculator.ForecastNext7Days(
                 bedType: effectiveBedType,
                 totalBeds: snap.TotalBeds,
-                currentOccupiedBeds: occupiedBeds,
+                currentOccupiedBeds: currentIndicator.OccupiedBeds,
                 currentMonthAdmissions: snap.Admissions,
                 historicalSameMonthAvgAdmissions: historicalSameMonthAvg,
                 recentTrendRatio: recentTrendRatio,
                 daysInMonth: daysInMonth,
-                calculatedAt: calculatedAt);
+                calculatedAt: calculatedAt,
+                hasOccupancyData: currentIndicator.HasOccupancyData);
 
             var hospitalRows = hospitalsByIbge.GetValueOrDefault(snap.Ibge6, []);
-            var hospitalDtos = BuildHospitalSummaries(hospitalRows, effectiveBedType, occupiedBeds, hasAdjustment);
+            var hospitalDtos = BuildHospitalSummaries(hospitalRows, currentIndicator);
             var primaryHospital = hospitalDtos.FirstOrDefault();
 
             municipalities.Add(new MunicipalityDto(
@@ -176,7 +168,7 @@ public class ForecastService(
                 Population: snap.Population,
                 MonthlyAdmissions: snap.Admissions,
                 Source: "CNES + SIH/SUS + IBGE",
-                Simulated: hasAdjustment));
+                Simulated: currentIndicator.Simulated));
 
             if (OccupancyCalculator.ShouldTriggerAlert(currentIndicator, forecast.ForecastIndicator))
             {
@@ -194,12 +186,13 @@ public class ForecastService(
                     ForecastAdmissions7d: forecast.ForecastAdmissions7d,
                     CalculatedAt: calculatedAt,
                     Source: "CNES + SIH/SUS",
-                    Simulated: hasAdjustment || currentIndicator.OccupancyRate <= OccupancyCalculator.CriticalThreshold));
+                    Simulated: currentIndicator.Simulated || currentIndicator.OccupancyRate <= OccupancyCalculator.CriticalThreshold));
             }
         }
 
         var orderedMunicipalities = municipalities
-            .OrderByDescending(m => m.CurrentIndicator.OccupancyRate)
+            .OrderByDescending(m => m.CurrentIndicator.HasOccupancyData)
+            .ThenByDescending(m => m.CurrentIndicator.OccupancyRate)
             .ThenByDescending(m => m.Forecast7dIndicator.OccupancyRate)
             .ThenBy(m => m.Name, StringComparer.OrdinalIgnoreCase)
             .ToList();
@@ -212,7 +205,9 @@ public class ForecastService(
 
         var totalBeds = orderedMunicipalities.Sum(m => m.CurrentIndicator.TotalBeds);
         var occupiedTotal = orderedMunicipalities.Sum(m => m.CurrentIndicator.OccupiedBeds);
-        var regionalIndicator = OccupancyCalculator.BuildIndicator(effectiveBedType, occupiedTotal, totalBeds);
+        var regionalIndicator = OccupancyCalculator.BuildIndicator(
+            effectiveBedType, occupiedTotal, totalBeds,
+            hasOccupancyData: orderedMunicipalities.All(m => m.CurrentIndicator.HasOccupancyData));
 
         var capacitySeries = BuildCapacitySeries(
             seriesStartMonth,
@@ -220,11 +215,11 @@ public class ForecastService(
             effectiveBedType,
             bedSeriesTask.Result,
             historyTask.Result,
-            currentMonthBeds: totalBeds,
-            currentMonthOccupied: occupiedTotal,
+            regionalIndicator,
             currentMonthAdmissions: snapshots.Sum(s => s.Admissions));
 
         var occupancyDeltaPp = capacitySeries.Count >= 2
+            && capacitySeries[^1].HasOccupancyData && capacitySeries[^2].HasOccupancyData
             ? Math.Round(capacitySeries[^1].OccupancyRate - capacitySeries[^2].OccupancyRate, 1, MidpointRounding.AwayFromZero)
             : 0.0;
 
@@ -236,13 +231,15 @@ public class ForecastService(
             OccupiedBeds: regionalIndicator.OccupiedBeds,
             AvailableBeds: regionalIndicator.AvailableBeds,
             MunicipalitiesAtRisk: orderedMunicipalities.Count(m =>
-                m.CurrentIndicator.Status != OccupancyStatuses.Normal
-                || m.Forecast7dIndicator.Status != OccupancyStatuses.Normal),
+                m.CurrentIndicator.HasOccupancyData
+                && (m.CurrentIndicator.Status != OccupancyStatuses.Normal
+                    || m.Forecast7dIndicator.Status != OccupancyStatuses.Normal)),
             TotalMunicipalities: region.TotalMunicipalities,
             ActiveAlerts: orderedAlerts.Count,
             CriticalAlerts: orderedAlerts.Count,
             MonthlyAdmissions: snapshots.Sum(s => s.Admissions),
-            OccupancyDeltaPp: occupancyDeltaPp);
+            OccupancyDeltaPp: occupancyDeltaPp,
+            HasOccupancyData: regionalIndicator.HasOccupancyData);
 
         return new RegionalOverviewResponse(
             Region: region,
@@ -292,13 +289,8 @@ public class ForecastService(
         {
             target = regionSnapshots
                 .Where(s => s.TotalBeds > 0)
-                .OrderByDescending(s =>
-                {
-                    var (occ, _) = HealthRepository.ComputeEffectiveOccupied(
-                        s.TotalBeds, s.NonIcuTotalBeds, s.PatientDays, s.IcuDays,
-                        s.ApprovedOutgoingBeds, s.ApprovedIncomingBeds, effectiveBedType, daysInMonth);
-                    return OccupancyCalculator.BuildIndicator(effectiveBedType, occ, s.TotalBeds).OccupancyRate;
-                })
+                .OrderByDescending(s => s.HasAdmissionData)
+                .ThenByDescending(s => s.BuildOccupancyIndicator(effectiveBedType, daysInMonth).OccupancyRate)
                 .ThenByDescending(s => s.Admissions)
                 .ThenBy(s => s.Name, StringComparer.OrdinalIgnoreCase)
                 .FirstOrDefault()
@@ -307,30 +299,14 @@ public class ForecastService(
         }
 
         var observedStartMonth = AddMonths(effectiveMonth, -5);
-        var flowStartMonth = AddMonths(effectiveMonth, -2);
+        var forecastIbges = regionSnapshots.Select(s => s.Ibge6).Append(target.Ibge6).Distinct().ToArray();
 
-        var regionCandidateSnapshots = regionSnapshots
-            .Where(s => !string.Equals(s.Ibge6, target.Ibge6, StringComparison.OrdinalIgnoreCase) && s.TotalBeds > 0)
-            .ToList();
-        var hospitalQueryIbges = regionCandidateSnapshots.Select(s => s.Ibge6).Append(target.Ibge6).Distinct().ToArray();
-
-        var hospitalsTask = _repository.GetHospitalsForMunicipalitiesAsync(hospitalQueryIbges, effectiveBedType, effectiveMonth, ct);
+        var hospitalsTask = _repository.GetHospitalsForMunicipalitiesAsync([target.Ibge6], effectiveBedType, effectiveMonth, ct);
         var historyTask = _repository.GetAdmissionHistoryForForecastAsync([target.Ibge6], effectiveMonth, observedStartMonth, ct);
-        var relationsTask = _repository.GetReceiverRelationsAsync(
-            target.Ibge6,
-            regionCandidateSnapshots.Select(s => s.Ibge6).ToArray(),
-            effectiveMonth,
-            flowStartMonth,
-            ct);
+        var projectionsTask = _repository.GetBedDayForecastsAsync(forecastIbges, effectiveBedType, effectiveMonth, ct);
+        await Task.WhenAll(hospitalsTask, historyTask, projectionsTask);
 
-        await Task.WhenAll(hospitalsTask, historyTask, relationsTask);
-
-        var (occupiedBeds, hasAdjustment) = HealthRepository.ComputeEffectiveOccupied(
-            target.TotalBeds, target.NonIcuTotalBeds, target.PatientDays, target.IcuDays,
-            target.ApprovedOutgoingBeds, target.ApprovedIncomingBeds, effectiveBedType, daysInMonth);
-
-        var currentIndicator = OccupancyCalculator.BuildIndicator(
-            effectiveBedType, occupiedBeds, target.TotalBeds, source: "CNES + SIH/SUS", simulated: hasAdjustment);
+        var currentIndicator = target.BuildOccupancyIndicator(effectiveBedType, daysInMonth);
 
         var targetHistory = historyTask.Result;
         var (historicalSameMonthAvg, recentTrendRatio) = ComputeHistoricalAndTrend(
@@ -339,58 +315,28 @@ public class ForecastService(
         var forecast = OccupancyCalculator.ForecastNext7Days(
             bedType: effectiveBedType,
             totalBeds: target.TotalBeds,
-            currentOccupiedBeds: occupiedBeds,
+            currentOccupiedBeds: currentIndicator.OccupiedBeds,
             currentMonthAdmissions: target.Admissions,
             historicalSameMonthAvgAdmissions: historicalSameMonthAvg,
             recentTrendRatio: recentTrendRatio,
             daysInMonth: daysInMonth,
-            calculatedAt: calculatedAt);
+            calculatedAt: calculatedAt,
+            hasOccupancyData: currentIndicator.HasOccupancyData);
 
         var observedSeries = BuildObservedSeries(observedStartMonth, effectiveMonth, targetHistory);
         var projectedSeries = BuildProjectedSeries(forecast.ForecastAdmissions7d, recentTrendRatio);
         var exceedsCritical = OccupancyCalculator.ShouldTriggerAlert(currentIndicator, forecast.ForecastIndicator);
+        var bedDayForecast = projectionsTask.Result.GetValueOrDefault(target.Ibge6);
+        var primaryHospital = hospitalsTask.Result.FirstOrDefault();
+        var receivers = await SimulationService.BuildReceiverSuggestionsAsync(
+            _repository, target, regionSnapshots, projectionsTask.Result, effectiveBedType, effectiveMonth, ct);
 
-        var hospitalsByIbge = hospitalsTask.Result
-            .GroupBy(h => h.Ibge6, StringComparer.OrdinalIgnoreCase)
-            .ToDictionary(g => g.Key, g => g.ToList(), StringComparer.OrdinalIgnoreCase);
-        var primaryHospital = hospitalsByIbge.GetValueOrDefault(target.Ibge6)?.FirstOrDefault();
-
-        var receiverCandidates = regionCandidateSnapshots.Select(cand =>
-        {
-            var (candOcc, candAdj) = HealthRepository.ComputeEffectiveOccupied(
-                cand.TotalBeds, cand.NonIcuTotalBeds, cand.PatientDays, cand.IcuDays,
-                cand.ApprovedOutgoingBeds, cand.ApprovedIncomingBeds, effectiveBedType, daysInMonth);
-            var candIndicator = OccupancyCalculator.BuildIndicator(
-                effectiveBedType, candOcc, cand.TotalBeds, source: "CNES + SIH/SUS", simulated: candAdj);
-            var rel = relationsTask.Result.GetValueOrDefault(cand.Ibge6);
-            var dist = rel?.DistanceKm ?? OccupancyCalculator.CalculateHaversineKm(
-                target.Latitude, target.Longitude, cand.Latitude, cand.Longitude);
-            var flow = rel is null
-                ? 0
-                : rel.CurrentMonthFlow > 0
-                    ? rel.CurrentMonthFlow
-                    : (int)Math.Round(rel.RecentAvgFlow, MidpointRounding.AwayFromZero);
-            var candHosp = hospitalsByIbge.GetValueOrDefault(cand.Ibge6)?.FirstOrDefault();
-
-            return new ReceiverCandidate(
-                cand.Ibge6,
-                cand.Ibge6,
-                cand.Name,
-                cand.HealthRegionCode,
-                candHosp?.Cnes,
-                candHosp?.HospitalName,
-                dist,
-                flow,
-                candIndicator);
-        });
-
-        var receivers = OccupancyCalculator.SelectReceivers(
-            target.Ibge6, target.HealthRegionCode, effectiveBedType, receiverCandidates);
-
-        var earlyWarningMessage = exceedsCritical
+        var earlyWarningMessage = !currentIndicator.HasOccupancyData
+            ? $"Sem dados para estimar a ocupação de {target.Name} nesta competência."
+            : exceedsCritical
             ? string.Format(
                 PtBr,
-                "Sinal crítico em {0}: ocupação atual de {1:0.0}% e projeção de {2:0.0}% para os próximos 7 dias ({3} internações previstas), acima do limite seguro de 85,0%.",
+                "Sinal crítico em {0}: ocupação mensal estimada de {1:0.0}% e projeção de {2:0.0}% para os próximos 7 dias ({3} internações previstas), com o limite de 85,0% ultrapassado.",
                 target.Name,
                 currentIndicator.OccupancyRate,
                 forecast.ForecastIndicator.OccupancyRate,
@@ -398,13 +344,13 @@ public class ForecastService(
             : currentIndicator.Status == OccupancyStatuses.Attention || forecast.ForecastIndicator.Status == OccupancyStatuses.Attention
                 ? string.Format(
                     PtBr,
-                    "{0} está em faixa de atenção ({1:0.0}% atual e {2:0.0}% projetada em 7 dias). Acompanhe a evolução semanal.",
+                    "{0} está em faixa de atenção ({1:0.0}% estimada no mês e {2:0.0}% projetada em 7 dias). Acompanhe a evolução semanal.",
                     target.Name,
                     currentIndicator.OccupancyRate,
                     forecast.ForecastIndicator.OccupancyRate)
                 : string.Format(
                     PtBr,
-                    "{0} opera em faixa normal ({1:0.0}% atual e {2:0.0}% projetada em 7 dias), com folga operacional preservada.",
+                    "{0} está em faixa normal ({1:0.0}% estimada no mês e {2:0.0}% projetada em 7 dias).",
                     target.Name,
                     currentIndicator.OccupancyRate,
                     forecast.ForecastIndicator.OccupancyRate);
@@ -412,16 +358,16 @@ public class ForecastService(
         var operationalOpportunity = receivers.Count > 0
             ? string.Format(
                 PtBr,
-                "Receptores aptos na região {0}: {1}.",
+                "Receptores elegíveis na janela projetada em {0}. {1}.",
                 region.Name,
-                string.Join("; ", receivers.Select(r => string.Format(
+                string.Join(" · ", receivers.Select(r => string.Format(
                     PtBr,
-                    "{0} ({1:0.0} km, ocupação {2:0.0}%, folga segura de até {3} leito(s))",
+                    "{0} ({1:0.0} km, pressão projetada de {2:0.0}%, folga de até {3} leito(s))",
                     r.MunicipalityName,
                     r.DistanceKm,
-                    r.CurrentIndicator.OccupancyRate,
+                    r.ProjectedDemand!.PressurePercent,
                     r.SafeReceptionCapacity))))
-            : $"Nenhum município receptor em faixa Normal encontrado na região {region.Name} para este tipo de leito.";
+            : $"Nenhum município receptor elegível na janela projetada em {region.Name} para este tipo de leito.";
 
         return new MunicipalityForecastResponse(
             MunicipalityId: target.Ibge6,
@@ -444,7 +390,8 @@ public class ForecastService(
             EarlyWarningMessage: earlyWarningMessage,
             OperationalOpportunityMessage: operationalOpportunity,
             Source: "SIH/SUS + CNES",
-            Simulated: true);
+            Simulated: true,
+            BedDayForecast: bedDayForecast);
     }
 
     public async Task<MunicipalityDetailResponse> GetMunicipalityDetailAsync(
@@ -480,20 +427,10 @@ public class ForecastService(
 
         await Task.WhenAll(hospitalsTask, historyTask, demandTask, flowsTask);
 
-        var (icuOcc, icuAdj) = HealthRepository.ComputeEffectiveOccupied(
-            icuSnap.TotalBeds, icuSnap.NonIcuTotalBeds, icuSnap.PatientDays, icuSnap.IcuDays,
-            icuSnap.ApprovedOutgoingBeds, icuSnap.ApprovedIncomingBeds, BedTypes.AdultIcu, daysInMonth);
-        var adultIcuIndicator = OccupancyCalculator.BuildIndicator(
-            BedTypes.AdultIcu, icuOcc, icuSnap.TotalBeds, source: "CNES + SIH/SUS", simulated: icuAdj);
-
-        var (clinOcc, clinAdj) = HealthRepository.ComputeEffectiveOccupied(
-            clinicalSnap.TotalBeds, clinicalSnap.NonIcuTotalBeds, clinicalSnap.PatientDays, clinicalSnap.IcuDays,
-            clinicalSnap.ApprovedOutgoingBeds, clinicalSnap.ApprovedIncomingBeds, BedTypes.Clinical, daysInMonth);
-        var clinicalIndicator = OccupancyCalculator.BuildIndicator(
-            BedTypes.Clinical, clinOcc, clinicalSnap.TotalBeds, source: "CNES + SIH/SUS", simulated: clinAdj);
+        var adultIcuIndicator = icuSnap.BuildOccupancyIndicator(BedTypes.AdultIcu, daysInMonth);
+        var clinicalIndicator = clinicalSnap.BuildOccupancyIndicator(BedTypes.Clinical, daysInMonth);
 
         var selectedIndicator = effectiveBedType == BedTypes.AdultIcu ? adultIcuIndicator : clinicalIndicator;
-        var selectedAdj = effectiveBedType == BedTypes.AdultIcu ? icuAdj : clinAdj;
 
         var (historicalSameMonthAvg, recentTrendRatio) = ComputeHistoricalAndTrend(
             historyTask.Result, effectiveMonth, selectedSnap.Admissions);
@@ -506,10 +443,10 @@ public class ForecastService(
             historicalSameMonthAvgAdmissions: historicalSameMonthAvg,
             recentTrendRatio: recentTrendRatio,
             daysInMonth: daysInMonth,
-            calculatedAt: calculatedAt);
+            calculatedAt: calculatedAt,
+            hasOccupancyData: selectedIndicator.HasOccupancyData);
 
-        var hospitalDtos = BuildHospitalSummaries(
-            hospitalsTask.Result, effectiveBedType, selectedIndicator.OccupiedBeds, selectedAdj);
+        var hospitalDtos = BuildHospitalSummaries(hospitalsTask.Result, selectedIndicator);
         var primaryHospital = hospitalDtos.FirstOrDefault();
 
         var municipalityDto = new MunicipalityDto(
@@ -531,7 +468,7 @@ public class ForecastService(
             Population: selectedSnap.Population,
             MonthlyAdmissions: selectedSnap.Admissions,
             Source: "CNES + SIH/SUS + IBGE",
-            Simulated: selectedAdj);
+            Simulated: selectedIndicator.Simulated);
 
         var totalChapterAdmissions = demandTask.Result.Sum(d => d.Admissions);
         var demandComposition = demandTask.Result
@@ -557,7 +494,7 @@ public class ForecastService(
             ForecastAdmissions7d: forecast.ForecastAdmissions7d,
             CalculatedAt: calculatedAt,
             Source: "CNES + SIH/SUS + IBGE",
-            Simulated: icuAdj || clinAdj);
+            Simulated: adultIcuIndicator.Simulated || clinicalIndicator.Simulated);
     }
 
     // ========================================================================
@@ -617,26 +554,26 @@ public class ForecastService(
 
     internal static IReadOnlyList<HospitalSummaryDto> BuildHospitalSummaries(
         IReadOnlyList<HospitalBedRow> hospitals,
-        string bedType,
-        int municipalityOccupiedBeds,
-        bool simulated)
+        BedOccupancyIndicatorDto municipalIndicator)
     {
         if (hospitals.Count == 0)
             return [];
 
         var totalBeds = hospitals.Sum(h => h.SusBeds);
-        if (totalBeds <= 0)
+        if (!municipalIndicator.HasOccupancyData || totalBeds <= 0)
         {
             return hospitals
                 .Select(h => new HospitalSummaryDto(
                     h.Cnes,
                     h.HospitalName,
-                    OccupancyCalculator.BuildIndicator(bedType, 0, h.SusBeds, simulated: simulated)))
+                    OccupancyCalculator.BuildIndicator(
+                        municipalIndicator.BedType, 0, h.SusBeds,
+                        simulated: municipalIndicator.Simulated, hasOccupancyData: false)))
                 .ToList();
         }
 
         // Largest-remainder proportional apportionment keeps hospital totals aligned with municipality totals
-        var targetOccupied = Math.Clamp(municipalityOccupiedBeds, 0, totalBeds);
+        var targetOccupied = Math.Clamp(municipalIndicator.OccupiedBeds, 0, totalBeds);
         var quotas = hospitals
             .Select((h, idx) =>
             {
@@ -669,7 +606,7 @@ public class ForecastService(
                 Cnes: h.Cnes,
                 Name: h.HospitalName,
                 CurrentIndicator: OccupancyCalculator.BuildIndicator(
-                    bedType, allocated[i], h.SusBeds, source: "CNES + SIH/SUS", simulated: simulated)));
+                    municipalIndicator.BedType, allocated[i], h.SusBeds, simulated: municipalIndicator.Simulated)));
         }
 
         return result;
@@ -684,7 +621,7 @@ public class ForecastService(
         {
             return string.Format(
                 PtBr,
-                "Ocupação atual de {0:0.0}% e previsão de 7 dias em {1:0.0}%, acima do limite crítico de 85,0%.",
+                "Ocupação mensal estimada em {0:0.0}% e previsão de 7 dias em {1:0.0}%, acima do limite crítico de 85,0%.",
                 current.OccupancyRate,
                 forecast.ForecastIndicator.OccupancyRate);
         }
@@ -693,7 +630,7 @@ public class ForecastService(
         {
             return string.Format(
                 PtBr,
-                "Ocupação atual de {0:0.0}% acima do limite crítico de 85,0%.",
+                "Ocupação mensal estimada em {0:0.0}%, acima do limite crítico de 85,0%.",
                 current.OccupancyRate);
         }
 
@@ -710,8 +647,7 @@ public class ForecastService(
         string bedType,
         IReadOnlyList<MonthlyBedPointRow> bedRows,
         IReadOnlyList<MonthlyAdmissionPointRow> admissionRows,
-        int currentMonthBeds,
-        int currentMonthOccupied,
+        BedOccupancyIndicatorDto currentIndicator,
         int currentMonthAdmissions)
     {
         var bedsByMonth = bedRows
@@ -729,50 +665,45 @@ public class ForecastService(
         {
             if (string.Equals(ym, endMonth, StringComparison.Ordinal))
             {
-                var rate = OccupancyCalculator.BuildIndicator(bedType, currentMonthOccupied, currentMonthBeds).OccupancyRate;
                 points.Add(new CapacitySeriesPointDto(
                     Month: ym,
                     Label: FormatMonthLabel(ym),
                     AdmissionDemand: currentMonthAdmissions,
-                    SusBeds: currentMonthBeds,
-                    OccupancyRate: rate));
+                    SusBeds: currentIndicator.TotalBeds,
+                    OccupancyRate: currentIndicator.OccupancyRate,
+                    HasOccupancyData: currentIndicator.HasOccupancyData));
                 continue;
             }
 
-            var monthBeds = bedsByMonth.GetValueOrDefault(ym, []);
+            var monthBeds = bedsByMonth.GetValueOrDefault(ym, []).Where(b => b.TotalBeds > 0).ToList();
             var monthAdmissions = admissionsByMonth.GetValueOrDefault(ym, []);
             var totalBeds = monthBeds.Sum(b => b.TotalBeds);
             var totalAdm = monthAdmissions.Sum(a => a.Admissions);
 
-            if (totalBeds == 0 && totalAdm == 0)
-                continue;
-
             var admByIbge = monthAdmissions.ToDictionary(a => a.Ibge6, StringComparer.OrdinalIgnoreCase);
+            var hasData = totalBeds > 0 && monthBeds.All(b => admByIbge.ContainsKey(b.Ibge6));
             var days = OccupancyCalculator.GetDaysInReferenceMonth(ym);
             var totalOccupied = 0;
 
-            foreach (var b in monthBeds.Where(x => x.TotalBeds > 0))
+            if (hasData)
             {
-                admByIbge.TryGetValue(b.Ibge6, out var adm);
-                var (occ, _) = HealthRepository.ComputeEffectiveOccupied(
-                    b.TotalBeds,
-                    b.NonIcuTotalBeds,
-                    adm?.PatientDays ?? 0,
-                    adm?.IcuDays ?? 0,
-                    approvedOutgoingBeds: 0,
-                    approvedIncomingBeds: 0,
-                    bedType,
-                    days);
-                totalOccupied += occ;
+                foreach (var b in monthBeds)
+                {
+                    var adm = admByIbge[b.Ibge6];
+                    var (occ, _) = HealthRepository.ComputeEffectiveOccupied(
+                        b.TotalBeds, b.NonIcuTotalBeds, adm.PatientDays, adm.IcuDays,
+                        approvedOutgoingBeds: 0, approvedIncomingBeds: 0, bedType, days);
+                    totalOccupied += occ;
+                }
             }
 
-            var ratePrev = OccupancyCalculator.BuildIndicator(bedType, totalOccupied, totalBeds).OccupancyRate;
             points.Add(new CapacitySeriesPointDto(
                 Month: ym,
                 Label: FormatMonthLabel(ym),
                 AdmissionDemand: totalAdm,
                 SusBeds: totalBeds,
-                OccupancyRate: ratePrev));
+                OccupancyRate: OccupancyCalculator.CalculateRate(totalOccupied, totalBeds),
+                HasOccupancyData: hasData));
         }
 
         return points;
@@ -783,7 +714,7 @@ public class ForecastService(
         string bedType,
         int daysInMonth)
     {
-        var totalsByMacro = new Dictionary<string, (int Beds, int Occupied)>(StringComparer.OrdinalIgnoreCase);
+        var totalsByMacro = new Dictionary<string, (int Beds, int Occupied, bool MissingAdmissions)>(StringComparer.OrdinalIgnoreCase);
 
         foreach (var row in macroRows)
         {
@@ -792,7 +723,10 @@ public class ForecastService(
                 row.ApprovedOutgoingBeds, row.ApprovedIncomingBeds, bedType, daysInMonth);
 
             totalsByMacro.TryGetValue(row.MacroRegionCode, out var current);
-            totalsByMacro[row.MacroRegionCode] = (current.Beds + row.TotalBeds, current.Occupied + occ);
+            totalsByMacro[row.MacroRegionCode] = (
+                current.Beds + row.TotalBeds,
+                current.Occupied + occ,
+                current.MissingAdmissions || !row.HasAdmissionData);
         }
 
         var result = new List<MacroTerritoryStatusDto>(MacroHubs.Length);
@@ -800,16 +734,19 @@ public class ForecastService(
         {
             var hubBeds = 0;
             var hubOccupied = 0;
+            var missingAdmissions = false;
             foreach (var code in hub.MacroRegionCodes)
             {
                 if (totalsByMacro.TryGetValue(code, out var agg))
                 {
                     hubBeds += agg.Beds;
                     hubOccupied += agg.Occupied;
+                    missingAdmissions |= agg.MissingAdmissions;
                 }
             }
 
-            var indicator = OccupancyCalculator.BuildIndicator(bedType, hubOccupied, hubBeds);
+            var indicator = OccupancyCalculator.BuildIndicator(
+                bedType, hubOccupied, hubBeds, hasOccupancyData: !missingAdmissions);
             result.Add(new MacroTerritoryStatusDto(
                 Hub: hub.Hub,
                 MacroRegion: hub.MacroRegionLabel,
@@ -817,7 +754,8 @@ public class ForecastService(
                 Status: indicator.Status,
                 TotalBeds: indicator.TotalBeds,
                 OccupiedBeds: indicator.OccupiedBeds,
-                PrimaryRegionId: hub.PrimaryRegionId));
+                PrimaryRegionId: hub.PrimaryRegionId,
+                HasOccupancyData: indicator.HasOccupancyData));
         }
 
         return result;
@@ -879,13 +817,9 @@ public class ForecastService(
         return points;
     }
 
-    internal static string AddMonths(string referenceMonth, int deltaMonths)
-    {
-        var year = int.Parse(referenceMonth[..4], CultureInfo.InvariantCulture);
-        var month = int.Parse(referenceMonth[5..7], CultureInfo.InvariantCulture);
-        var shifted = new DateOnly(year, month, 1).AddMonths(deltaMonths);
-        return $"{shifted.Year:D4}-{shifted.Month:D2}";
-    }
+    internal static string AddMonths(string referenceMonth, int deltaMonths) =>
+        OccupancyCalculator.GetReferenceMonthStart(referenceMonth).AddMonths(deltaMonths)
+            .ToString("yyyy-MM", CultureInfo.InvariantCulture);
 
     private static IEnumerable<string> EnumerateMonths(string startMonth, string endMonth)
     {

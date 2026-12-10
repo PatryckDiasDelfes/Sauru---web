@@ -14,13 +14,17 @@ class OverviewPage extends StatelessWidget {
     final overview = s.overview;
     if (overview == null) {
       return const EmptyPanel(
-        title: 'Carregando visão geral regional',
-        message: 'Aguarde enquanto os indicadores oficiais do SUS são consolidados.',
+        title: 'Visão geral regional indisponível',
+        message: 'Confira se os dados foram carregados para o recorte selecionado.',
       );
     }
 
     final kpis = overview.kpis;
-    final occColor = occupancyStatusColor(kpis.occupancyRate);
+    final occColor = occupancyStatusColor(kpis.hasOccupancyData ? kpis.occupancyRate : null);
+    final series = overview.capacitySeries;
+    final hasDelta = series.length >= 2 &&
+        series.last.hasOccupancyData && series[series.length - 2].hasOccupancyData;
+    final evaluated = overview.municipalities.where((m) => m.currentIndicator.hasOccupancyData).length;
 
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       PageHeading(
@@ -48,7 +52,7 @@ class OverviewPage extends StatelessWidget {
             LayoutBuilder(builder: (context, c) {
               final count = overview.alerts.length;
               final countLabel = count == 1 ? '1 crítico' : '$count críticos';
-              final unitLabel = count == 1 ? '1 unidade' : '$count unidades';
+              final unitLabel = count == 1 ? '1 município' : '$count municípios';
               final badge = Container(
                 padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                 decoration: BoxDecoration(color: C.statusCritical, borderRadius: BorderRadius.circular(20)),
@@ -63,7 +67,7 @@ class OverviewPage extends StatelessWidget {
                   style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: C.statusCritical),
                 ),
                 Text(
-                  '$unitLabel com ocupação atual ou prevista em faixa crítica (RN-06).',
+                  '$unitLabel com ocupação estimada ou prevista em faixa crítica (RN-06).',
                   style: const TextStyle(color: C.muted, fontSize: 12),
                 ),
               ]);
@@ -93,44 +97,51 @@ class OverviewPage extends StatelessWidget {
             for (final alert in overview.alerts) _CriticalAlertCard(alert: alert),
           ]),
         )
-      else
+      else if (kpis.hasOccupancyData)
         const Note(
-          strong: 'Operação sob controle na região.',
-          text: 'Nenhum hospital ou município apresenta ocupação atual ou prevista acima de 85% neste recorte.',
+          strong: 'Nenhum alerta crítico no recorte',
+          text: 'As taxas de ocupação estimada e prevista ficam em até 85% nos municípios avaliados.',
+        ),
+
+      if (!kpis.hasOccupancyData)
+        const Note(
+          strong: 'Ocupação regional indisponível',
+          text: 'A taxa regional depende de registros de internação em todos os municípios com leitos SUS do tipo escolhido.',
+          warning: true,
         ),
 
       const SizedBox(height: 16),
 
       ResponsiveGrid(minItemWidth: 250, children: [
         _Metric(
-          'Taxa de ocupação',
+          'Ocupação estimada',
           Icons.bed_outlined,
-          fmtDecimal(kpis.occupancyRate),
-          '%',
-          fmtDeltaPp(kpis.occupancyDeltaPp),
-          'vs. mês anterior (${kpis.occupiedBeds}/${kpis.totalBeds} leitos)',
+          kpis.hasOccupancyData ? fmtDecimal(kpis.occupancyRate) : OccupancyStatuses.noData,
+          kpis.hasOccupancyData ? '%' : '',
+          hasDelta ? fmtDeltaPp(kpis.occupancyDeltaPp) : '',
+          hasDelta ? 'vs. mês anterior' : 'Diárias do SIH/SUS e leitos do CNES',
           occColor,
           occColor,
         ),
         _Metric(
           'Leitos disponíveis',
           Icons.local_hospital_outlined,
-          '${kpis.availableBeds}',
-          ' de ${kpis.totalBeds}',
-          '${kpis.occupiedBeds} ocupados',
-          '· ${BedTypes.label(overview.bedType)}',
-          C.green2,
-          C.green2,
+          kpis.hasOccupancyData ? '${kpis.availableBeds}' : OccupancyStatuses.noData,
+          kpis.hasOccupancyData ? ' de ${kpis.totalBeds}' : '',
+          kpis.hasOccupancyData ? '${kpis.occupiedBeds} ocupados (estimativa)' : '${kpis.totalBeds} leitos SUS cadastrados',
+          '',
+          kpis.hasOccupancyData ? C.green2 : C.muted,
+          kpis.hasOccupancyData ? C.green2 : C.muted,
         ),
         _Metric(
           'Municípios em risco',
           Icons.warning_amber_rounded,
           '${kpis.municipalitiesAtRisk}',
-          ' de ${kpis.totalMunicipalities}',
+          ' de $evaluated',
           'Atenção / Crítico',
-          'na CIR ${overview.region.regionId}',
-          kpis.municipalitiesAtRisk > 0 ? C.statusCritical : C.statusNormal,
-          kpis.municipalitiesAtRisk > 0 ? C.statusCritical : C.statusNormal,
+          'entre os municípios avaliados',
+          kpis.municipalitiesAtRisk > 0 ? C.statusCritical : C.muted,
+          kpis.municipalitiesAtRisk > 0 ? C.statusCritical : C.muted,
         ),
         _Metric(
           'Alertas ativos',
@@ -139,8 +150,8 @@ class OverviewPage extends StatelessWidget {
           ' alerta(s)',
           '${fmtInt(kpis.monthlyAdmissions)} internações',
           'registradas no SIH/SUS',
-          kpis.criticalAlerts > 0 ? C.statusCritical : C.statusNormal,
-          kpis.criticalAlerts > 0 ? C.statusCritical : C.statusNormal,
+          kpis.criticalAlerts > 0 ? C.statusCritical : C.muted,
+          kpis.criticalAlerts > 0 ? C.statusCritical : C.muted,
         ),
       ]),
 
@@ -152,18 +163,18 @@ class OverviewPage extends StatelessWidget {
         left: Panel(
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             PanelHead(
-              'Evolução da ocupação × limite crítico (85%)',
+              'Evolução da ocupação estimada',
               subtitle: '${overview.region.name} · ${BedTypes.label(overview.bedType)}',
               trailing: SourceBadge(overview.source),
             ),
             CapacityChart(series: overview.capacitySeries),
             const SizedBox(height: 12),
             Wrap(spacing: 16, runSpacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [
-              _leg(C.orange, 'Taxa de ocupação'),
+              _leg(C.orange, 'Taxa estimada'),
               _leg(C.statusCritical, 'Limite crítico (85%)'),
               _leg(C.statusAttention, 'Faixa atenção (75%)'),
               if (s.hasModule(AppModules.forecasts))
-                LinkButton('Analisar previsão 7d →', () => s.go(PageId.forecasts)),
+                LinkButton('Analisar demanda projetada →', () => s.go(PageId.forecasts)),
             ]),
           ]),
         ),
@@ -171,7 +182,7 @@ class OverviewPage extends StatelessWidget {
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             PanelHead(
               'Municípios monitorados',
-              subtitle: 'Ordenados pela taxa de ocupação atual',
+              subtitle: 'Ordenados pela ocupação estimada na competência',
               trailing: s.hasModule(AppModules.map) ? LinkButton('Ver mapa', () => s.go(PageId.map)) : null,
             ),
             if (overview.municipalities.isEmpty)
@@ -210,7 +221,7 @@ class OverviewPage extends StatelessWidget {
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             PanelHead(
               'Panorama macrorregional',
-              subtitle: 'Ocupação consolidada por polo de Santa Catarina',
+              subtitle: 'Ocupação estimada por polo de Santa Catarina',
               trailing: const SourceBadge('CNES + SIH/SUS'),
             ),
             if (overview.territoryMap.isEmpty)
@@ -228,7 +239,7 @@ class OverviewPage extends StatelessWidget {
                         Container(
                           width: 10,
                           height: 10,
-                          decoration: BoxDecoration(color: occupancyStatusColor(t.occupancyRate), shape: BoxShape.circle),
+                          decoration: BoxDecoration(color: occupancyStatusColor(t.estimatedRate), shape: BoxShape.circle),
                         ),
                         const SizedBox(width: 10),
                         Expanded(
@@ -239,16 +250,17 @@ class OverviewPage extends StatelessWidget {
                               style: const TextStyle(color: C.muted, fontSize: 12),
                             ),
                             Text(
-                              '${t.occupiedBeds}/${t.totalBeds}\u00A0leitos',
+                              t.hasOccupancyData
+                                  ? '${t.occupiedBeds}/${t.totalBeds}\u00A0leitos'
+                                  : '${t.totalBeds} leitos SUS cadastrados',
                               style: const TextStyle(color: C.muted, fontSize: 11),
                             ),
                           ]),
                         ),
-                        RiskPill(t.status),
-                        const SizedBox(width: 10),
+                        if (t.hasOccupancyData) ...[RiskPill(t.status), const SizedBox(width: 10)],
                         Text(
-                          fmtPercent(t.occupancyRate),
-                          style: TextStyle(fontWeight: FontWeight.w800, color: occupancyStatusColor(t.occupancyRate)),
+                          fmtOccupancy(t.estimatedRate),
+                          style: TextStyle(fontWeight: FontWeight.w800, color: occupancyStatusColor(t.estimatedRate)),
                         ),
                         if (canOpenRegion) const Icon(Icons.chevron_right, color: C.muted, size: 18),
                       ]),
@@ -310,11 +322,11 @@ class _CriticalAlertCard extends StatelessWidget {
               const SizedBox(height: 8),
               Wrap(spacing: 8, runSpacing: 6, children: [
                 _chip(
-                  'Atual: ${fmtPercent(curr.occupancyRate)} (${curr.occupiedBeds}/${curr.totalBeds}, ${curr.availableBeds == 1 ? '1\u00A0livre' : '${curr.availableBeds}\u00A0livres'})',
-                  occupancyStatusColor(curr.occupancyRate),
+                  'Estimativa ${fmtOccupancy(curr.estimatedRate)} · ${curr.bedSummary}',
+                  occupancyStatusColor(curr.estimatedRate),
                 ),
-                _chip('Prev. 7d: ${fmtPercent(fore.occupancyRate)} · ${alert.forecastAdmissions7d} int./7d',
-                    occupancyStatusColor(fore.occupancyRate)),
+                _chip('Previsão 7d · ${fmtOccupancy(fore.estimatedRate)} · ${alert.forecastAdmissions7d} int./7d',
+                    occupancyStatusColor(fore.estimatedRate)),
                 SourceBadge(alert.source),
                 if (alert.simulated) const SimulatedBadge(),
               ]),
@@ -375,8 +387,6 @@ class _Metric extends StatelessWidget {
             TextSpan(text: delta, style: TextStyle(color: deltaColor, fontWeight: FontWeight.w700)),
             TextSpan(text: ' $foot'),
           ])),
-          const SizedBox(height: 8),
-          Sparkline(color: accentColor),
         ]),
       );
 }
@@ -390,7 +400,7 @@ class _MunicipalityRow extends StatelessWidget {
     final s = AppScope.of(context);
     final canOpenCities = s.hasModule(AppModules.cities);
     final ind = municipality.currentIndicator;
-    final color = occupancyStatusColor(ind.occupancyRate);
+    final color = occupancyStatusColor(ind.estimatedRate);
     return InkWell(
       onTap: canOpenCities ? () => s.openMunicipality(municipality.municipalityId) : null,
       borderRadius: BorderRadius.circular(10),
@@ -403,14 +413,13 @@ class _MunicipalityRow extends StatelessWidget {
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Text(municipality.name, style: const TextStyle(fontWeight: FontWeight.w700)),
               Text(
-                'IBGE ${municipality.ibgeCode} · ${ind.occupiedBeds}/${ind.totalBeds}\u00A0leitos (${ind.availableBeds == 1 ? '1\u00A0livre' : '${ind.availableBeds}\u00A0livres'})',
+                'IBGE ${municipality.ibgeCode} · ${ind.bedSummary}',
                 style: const TextStyle(color: C.muted, fontSize: 12),
               ),
             ]),
           ),
-          RiskPill(ind.status),
-          const SizedBox(width: 10),
-          Text(fmtPercent(ind.occupancyRate), style: TextStyle(fontWeight: FontWeight.w800, fontSize: 15, color: color)),
+          if (ind.hasOccupancyData) ...[RiskPill(ind.status), const SizedBox(width: 10)],
+          Text(fmtOccupancy(ind.estimatedRate), style: TextStyle(fontWeight: FontWeight.w800, fontSize: 15, color: color)),
           if (canOpenCities) const Icon(Icons.chevron_right, color: C.muted, size: 18),
         ]),
       ),
@@ -425,6 +434,7 @@ class _MapScale extends StatelessWidget {
         _ScaleDot(C.statusNormal, 'Normal (< 75%)'),
         _ScaleDot(C.statusAttention, 'Atenção (75%–85%)'),
         _ScaleDot(C.statusCritical, 'Crítico (> 85%)'),
+        _ScaleDot(C.muted, OccupancyStatuses.noData),
       ]);
 }
 

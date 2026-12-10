@@ -476,7 +476,7 @@ public class AgentOrchestratorService(
                         "{0} ({1:0.0} km, {2:0.0}%, folga segura de {3} leito(s))",
                         r.MunicipalityName,
                         r.DistanceKm,
-                        r.CurrentIndicator.OccupancyRate,
+                        r.ProjectedDemand?.PressurePercent ?? r.CurrentIndicator.OccupancyRate,
                         r.SafeReceptionCapacity))))
                 : $"Nenhum município receptor em status Normal encontrado na mesma CIR para {originLabel}.");
 
@@ -492,7 +492,9 @@ public class AgentOrchestratorService(
                     qtd_leitos = simulation.BedCount
                 },
                 JsonOptions),
-            Summary: simulation.Feasible
+            Summary: simulation.ProjectedWindow is not null
+                ? simulation.Rationale
+                : simulation.Feasible
                 ? string.Format(
                     PtBr,
                     "Simulação viável ({0} → {1}, {2} leito(s)): origem {3:0.0}% → {4:0.0}%; destino {5:0.0}% → {6:0.0}%.",
@@ -561,8 +563,10 @@ public class AgentOrchestratorService(
                     normalizedMonth),
                 ct);
 
-            var isSafe = validation.Feasible
-                         && validation.DestinationAfter.OccupancyRate < OccupancyCalculator.CriticalThreshold;
+            var destinationPressure = validation.ProjectedWindow?.DestinationAfter.PressurePercent
+                ?? validation.DestinationAfter.OccupancyRate;
+            var isSafe = validation.Feasible && (validation.ProjectedWindow?.DestinationBelowLimit
+                ?? destinationPressure < OccupancyCalculator.CriticalThreshold);
 
             if (!isSafe)
             {
@@ -571,7 +575,7 @@ public class AgentOrchestratorService(
                         PtBr,
                         "o destino ({0}) atingiria {1:0.0}% de ocupação, alcançando ou ultrapassando o limite crítico de 85,0% (RN-08).",
                         validation.DestinationName,
-                        validation.DestinationAfter.OccupancyRate);
+                        destinationPressure);
 
                 return (null, true, AppendGuardrailNotice(reply, reason));
             }

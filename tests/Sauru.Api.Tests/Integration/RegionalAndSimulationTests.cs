@@ -23,6 +23,74 @@ public class RegionalAndSimulationTests(ApiFixture fixture)
     }
 
     [Fact]
+    public async Task GetAvailableMonths_UsesSameMunicipalityAndMonthForBothSources()
+    {
+        using var client = await fixture.AuthenticatedClientAsync();
+
+        var icu = await client.GetFromJsonAsync<string[]>("/regions/42008/months?bedType=uti_adulto");
+        Assert.Equal(new[] { "2027-01", "2026-07", "2026-06", "2026-05", "2026-04" }, icu);
+
+        var clinical = await client.GetFromJsonAsync<string[]>("/regions/42008/months?bedType=clinico");
+        Assert.Equal(new[] { "2026-08", "2026-06", "2026-05", "2026-04" }, clinical);
+
+        var otherRegion = await client.GetFromJsonAsync<string[]>("/regions/42009/months?bedType=uti_adulto");
+        Assert.Equal(new[] { "2026-06" }, otherRegion);
+    }
+
+    [Fact]
+    public async Task GetAvailableMonths_EnforcesRegionPermissions()
+    {
+        using var client = await fixture.StandardUserClientAsync();
+
+        using var allowed = await client.GetAsync("/regions/42008/months");
+        using var denied = await client.GetAsync("/regions/42009/months");
+
+        Assert.Equal(HttpStatusCode.OK, allowed.StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, denied.StatusCode);
+    }
+
+    [Fact]
+    public async Task Occupancy_DistinguishesExplicitZeroFromMissingAdmissions()
+    {
+        using var client = await fixture.AuthenticatedClientAsync();
+        const string filters = "?bedType=uti_adulto&month=2026-07";
+        var overview = await client.GetFromJsonAsync<RegionalOverviewResponse>("/regions/42008/overview" + filters);
+        Assert.NotNull(overview);
+
+        var zero = Assert.Single(overview.Municipalities, m => m.MunicipalityId == "420360");
+        Assert.True(zero.CurrentIndicator.HasOccupancyData);
+        Assert.Equal(0.0, zero.CurrentIndicator.OccupancyRate);
+        Assert.Equal(10, zero.CurrentIndicator.AvailableBeds);
+        Assert.Equal(OccupancyStatuses.Normal, zero.CurrentIndicator.Status);
+        Assert.True(Assert.Single(zero.Hospitals).CurrentIndicator.HasOccupancyData);
+
+        var missing = Assert.Single(overview.Municipalities, m => m.MunicipalityId == "420900");
+        Assert.False(missing.CurrentIndicator.HasOccupancyData);
+        Assert.Equal(20, missing.CurrentIndicator.TotalBeds);
+        Assert.Equal(0, missing.CurrentIndicator.AvailableBeds);
+        Assert.Equal(OccupancyStatuses.NoData, missing.CurrentIndicator.Status);
+        Assert.False(missing.Forecast7dIndicator.HasOccupancyData);
+        Assert.False(Assert.Single(missing.Hospitals).CurrentIndicator.HasOccupancyData);
+
+        Assert.False(overview.Kpis.HasOccupancyData);
+        Assert.Empty(overview.Alerts);
+        Assert.False(Assert.Single(overview.CapacitySeries, p => p.Month == "2026-07").HasOccupancyData);
+        Assert.True(Assert.Single(overview.CapacitySeries, p => p.Month == "2026-06").HasOccupancyData);
+        Assert.False(Assert.Single(overview.TerritoryMap, p => p.Hub == "Lages").HasOccupancyData);
+
+        var forecast = await client.GetFromJsonAsync<MunicipalityForecastResponse>(
+            "/regions/42008/forecasts" + filters + "&municipalityId=420900");
+        Assert.NotNull(forecast);
+        Assert.False(forecast.CurrentIndicator.HasOccupancyData);
+        Assert.False(forecast.ExceedsCriticalLimit);
+        Assert.Null(forecast.BedDayForecast);
+
+        var receivers = await client.GetFromJsonAsync<List<ReceiverMunicipalityDto>>("/municipalities/420360/receivers" + filters);
+        Assert.NotNull(receivers);
+        Assert.Empty(receivers);
+    }
+
+    [Fact]
     public async Task GetRegionalOverview_ReturnsCriticalAlertsOnTop_AndRequiredJsonContractFields()
     {
         var client = await fixture.AuthenticatedClientAsync();
@@ -66,7 +134,7 @@ public class RegionalAndSimulationTests(ApiFixture fixture)
     }
 
     [Fact]
-    public async Task GetRegionalForecasts_Returns7DayForecastAndSeries()
+    public async Task GetRegionalForecasts_ReturnsMonthlyBedDaysAndThe7DaySeries()
     {
         var client = await fixture.AuthenticatedClientAsync();
 
@@ -82,6 +150,26 @@ public class RegionalAndSimulationTests(ApiFixture fixture)
         Assert.NotEmpty(forecast.ObservedSeries);
         Assert.NotEmpty(forecast.ProjectedSeries);
         Assert.True(forecast.ExceedsCriticalLimit);
+
+        var projection = Assert.IsType<BedDayForecastDto>(forecast.BedDayForecast);
+        Assert.Equal(new DateOnly(2026, 7, 1), projection.WindowStart);
+        Assert.Equal(new DateOnly(2026, 7, 31), projection.WindowEnd);
+        Assert.Equal("2026-06", projection.CapacityReferenceMonth);
+        Assert.Equal(310L, projection.CapacityBedDays);
+        Assert.Equal(251L, projection.DemandBedDays);
+        Assert.Equal(59L, projection.MarginBedDays);
+        Assert.Equal(0L, projection.DeficitBedDays);
+        Assert.Equal(OccupancyStatuses.Attention, projection.Status);
+
+        var clinicalForecast = await client.GetFromJsonAsync<MunicipalityForecastResponse>(
+            "/regions/42008/forecasts?municipalityId=420360&bedType=clinico&month=2026-06");
+        var clinicalProjection = Assert.IsType<BedDayForecastDto>(clinicalForecast?.BedDayForecast);
+        Assert.Equal(projection.WindowStart, clinicalProjection.WindowStart);
+        Assert.Equal(28, clinicalProjection.ReferenceBeds);
+        Assert.Equal(868L, clinicalProjection.CapacityBedDays);
+        Assert.Equal(910L, clinicalProjection.DemandBedDays);
+        Assert.Equal(42L, clinicalProjection.DeficitBedDays);
+        Assert.Equal(OccupancyStatuses.Critical, clinicalProjection.Status);
     }
 
     [Fact]
@@ -103,7 +191,7 @@ public class RegionalAndSimulationTests(ApiFixture fixture)
     }
 
     [Fact]
-    public async Task GetReceivers_ReturnsEligibleSameRegionNormalReceiversOrderedByDistance()
+    public async Task GetReceivers_ReturnsProjectedHeadroomAndDistinguishesMissingFlowHistory()
     {
         var client = await fixture.AuthenticatedClientAsync();
 
@@ -114,22 +202,28 @@ public class RegionalAndSimulationTests(ApiFixture fixture)
         Assert.NotNull(receivers);
         Assert.NotEmpty(receivers!);
 
-        // Joaçaba is in CIR 42008, Normal (65%), 37.5 km away
-        var first = receivers![0];
+        var first = Assert.Single(receivers);
         Assert.Equal("420900", first.MunicipalityId);
         Assert.Equal("Joaçaba", first.MunicipalityName);
         Assert.Equal(37.5, first.DistanceKm);
-        Assert.Equal(OccupancyStatuses.Normal, first.CurrentIndicator.Status);
-        Assert.Equal(7, first.SafeReceptionCapacity);
-        Assert.True(first.HistoricalMonthlyFlow >= 50);
+        Assert.Equal(9, first.SafeReceptionCapacity);
+        Assert.Equal(50, first.HistoricalMonthlyFlow);
+        Assert.True(first.HasFlowHistory);
+        var projection = Assert.IsType<BedDayForecastDto>(first.ProjectedDemand);
+        Assert.Equal(OccupancyStatuses.Normal, projection.Status);
+        Assert.Equal(771L, projection.DemandBedDays);
+        Assert.Contains("Média observada", first.RankingReason);
 
         // Must NOT include municipalities from CIR 42009 (Videira/Curitibanos/Caçador)
         Assert.DoesNotContain(receivers, r => r.MunicipalityId is "421930" or "420480" or "420300");
 
-        // Must be ordered by distance ascending and capped at 3
-        Assert.True(receivers.Count <= 3);
-        var orderedDistances = receivers.Select(r => r.DistanceKm).OrderBy(d => d).ToList();
-        Assert.Equal(orderedDistances, receivers.Select(r => r.DistanceKm).ToList());
+        var missingHistory = await client.GetFromJsonAsync<List<ReceiverMunicipalityDto>>(
+            "/municipalities/420360/receivers?bedType=uti_adulto&month=2027-01");
+        var eligibleWithoutHistory = Assert.Single(missingHistory!);
+        Assert.Equal(first.MunicipalityId, eligibleWithoutHistory.MunicipalityId);
+        Assert.False(eligibleWithoutHistory.HasFlowHistory);
+        Assert.Equal(7, eligibleWithoutHistory.SafeReceptionCapacity);
+        Assert.Contains("Sem histórico de fluxo", eligibleWithoutHistory.RankingReason);
     }
 
     [Fact]
@@ -139,7 +233,7 @@ public class RegionalAndSimulationTests(ApiFixture fixture)
 
         var response = await client.PostAsJsonAsync(
             "/simulations/transfer",
-            new TransferSimulationRequest("420360", "420900", BedTypes.AdultIcu, 2, "2026-06"));
+            new TransferSimulationRequest("420360", "420900", BedTypes.AdultIcu, 2, "2027-01"));
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         var simulation = await response.Content.ReadFromJsonAsync<TransferSimulationResponse>();
@@ -148,21 +242,27 @@ public class RegionalAndSimulationTests(ApiFixture fixture)
         Assert.Null(simulation.BlockReason);
         Assert.True(simulation.Simulated);
 
-        Assert.Equal(90.0, simulation.OriginBefore.OccupancyRate);
-        Assert.Equal(70.0, simulation.OriginAfter.OccupancyRate);
-        Assert.Equal(OccupancyStatuses.Normal, simulation.OriginAfter.Status);
-
-        Assert.Equal(65.0, simulation.DestinationBefore.OccupancyRate);
-        Assert.Equal(70.0, simulation.DestinationAfter.OccupancyRate);
-        Assert.True(simulation.DestinationAfter.OccupancyRate < 85.0);
+        var window = Assert.IsType<TransferWindowDto>(simulation.ProjectedWindow);
+        Assert.Equal(new DateOnly(2027, 2, 1), window.OriginBefore.WindowStart);
+        Assert.Equal(new DateOnly(2027, 2, 28), window.OriginBefore.WindowEnd);
+        Assert.Equal(56L, window.TransferredBedDays);
+        Assert.Equal(90.0, window.OriginBefore.PressurePercent);
+        Assert.Equal(70.0, window.OriginAfter.PressurePercent);
+        Assert.Equal(65.0, window.DestinationBefore.PressurePercent);
+        Assert.Equal(70.0, window.DestinationAfter.PressurePercent);
+        Assert.True(window.OriginLeavesCritical);
+        Assert.True(window.DestinationBelowLimit);
 
         // Confirm read-only: DB state unchanged after simulation
         var overviewAfterSim = await client.GetFromJsonAsync<RegionalOverviewResponse>(
-            "/regions/42008/overview?bedType=uti_adulto&month=2026-06");
+            "/regions/42008/overview?bedType=uti_adulto&month=2027-01");
         Assert.NotNull(overviewAfterSim);
         var camposNovos = Assert.Single(overviewAfterSim!.Municipalities, m => m.MunicipalityId == "420360");
         Assert.Equal(9, camposNovos.CurrentIndicator.OccupiedBeds);
         Assert.Equal(90.0, camposNovos.CurrentIndicator.OccupancyRate);
+        var unchangedForecast = await client.GetFromJsonAsync<MunicipalityForecastResponse>(
+            "/regions/42008/forecasts?municipalityId=420360&bedType=uti_adulto&month=2027-01");
+        Assert.Equal(90.0, unchangedForecast!.BedDayForecast!.PressurePercent);
     }
 
     [Fact]
@@ -173,76 +273,170 @@ public class RegionalAndSimulationTests(ApiFixture fixture)
         // 26 + 8 = 34 / 40 = 85.0% -> blocked by RN-08 (must remain strictly < 85%)
         var response = await client.PostAsJsonAsync(
             "/simulations/transfer",
-            new TransferSimulationRequest("420360", "420900", BedTypes.AdultIcu, 8, "2026-06"));
+            new TransferSimulationRequest("420360", "420900", BedTypes.AdultIcu, 8, "2027-01"));
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         var simulation = await response.Content.ReadFromJsonAsync<TransferSimulationResponse>();
         Assert.NotNull(simulation);
         Assert.False(simulation!.Feasible);
         Assert.False(string.IsNullOrWhiteSpace(simulation.BlockReason));
-        Assert.True(simulation.DestinationAfter.OccupancyRate >= 85.0);
+        var window = Assert.IsType<TransferWindowDto>(simulation.ProjectedWindow);
+        Assert.Equal(85.0, window.DestinationAfter.PressurePercent);
+        Assert.False(window.DestinationBelowLimit);
+
+        using var approval = await client.PostAsJsonAsync(
+            "/transfers/decisions",
+            new TransferDecisionRequest("420360", "420900", BedTypes.AdultIcu, 8, "approved", "2027-01"));
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, approval.StatusCode);
     }
 
     [Fact]
-    public async Task TransferDecisions_RejectedKeepsOccupancy_ApprovedUpdatesDb_AndDemoResetRestoresBaseline()
+    public async Task TransferBetweenRegionsIsRejectedEvenWhenBothRegionsAreAuthorized()
     {
-        var client = await fixture.AuthenticatedClientAsync();
+        using var client = await fixture.AuthenticatedClientAsync();
+        using var simulation = await client.PostAsJsonAsync(
+            "/simulations/transfer",
+            new TransferSimulationRequest("420360", "421930", BedTypes.AdultIcu, 2, "2026-06"));
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, simulation.StatusCode);
+        var problem = await simulation.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Contains("mesma Região de Saúde", problem.GetProperty("detail").GetString() ?? string.Empty);
+
+        foreach (var decision in new[] { "approved", "rejected" })
+        {
+            using var response = await client.PostAsJsonAsync(
+                "/transfers/decisions",
+                new TransferDecisionRequest("420360", "421930", BedTypes.AdultIcu, 2, decision, "2026-06"));
+            Assert.Equal(HttpStatusCode.UnprocessableEntity, response.StatusCode);
+        }
+
+        var history = await client.GetFromJsonAsync<List<TransferDecisionRecordDto>>("/transfers/decisions");
+        Assert.DoesNotContain(history!, item => item.OriginId == "420360" && item.DestinationId == "421930");
+    }
+
+    [Fact]
+    public async Task TransferRequiresPlanningAccessInTheDestinationRegion()
+    {
+        using var manager = await fixture.AuthenticatedClientAsync();
+        var users = await manager.GetFromJsonAsync<List<UserSummaryDto>>("/users");
+        var standard = Assert.Single(users!, user => user.Login == ApiFixture.StandardUserLogin);
+        var permissionsUrl = $"/permissions/users/{standard.Id}";
+        var original = Assert.IsType<UserPermissionsDto>(await manager.GetFromJsonAsync<UserPermissionsDto>(permissionsUrl));
 
         try
         {
-            // 1. Rejected decision does NOT change occupancy (RN-09)
-            var rejectResponse = await client.PostAsJsonAsync(
-                "/transfers/decisions",
-                new TransferDecisionRequest("420360", "420900", BedTypes.AdultIcu, 2, "rejected", "2026-06", "Aguardando transporte"));
-            Assert.Equal(HttpStatusCode.OK, rejectResponse.StatusCode);
-            var rejectedRecord = await rejectResponse.Content.ReadFromJsonAsync<TransferDecisionRecordDto>();
-            Assert.NotNull(rejectedRecord);
-            Assert.Equal("rejected", rejectedRecord!.Status);
+            using var grant = await manager.PutAsJsonAsync(permissionsUrl, new UserPermissionsDto(
+                Modules:
+                [
+                    new ModulePermissionInput("42008", AppModules.Planning),
+                    new ModulePermissionInput("42009", AppModules.Overview)
+                ],
+                Functions: [AppFunctions.RunSimulation, AppFunctions.ApproveTransfer, AppFunctions.RejectTransfer]));
+            Assert.Equal(HttpStatusCode.NoContent, grant.StatusCode);
 
-            var afterReject = await client.GetFromJsonAsync<RegionalOverviewResponse>(
-                "/regions/42008/overview?bedType=uti_adulto&month=2026-06");
-            Assert.Equal(9, afterReject!.Municipalities.Single(m => m.MunicipalityId == "420360").CurrentIndicator.OccupiedBeds);
-            Assert.Equal(26, afterReject.Municipalities.Single(m => m.MunicipalityId == "420900").CurrentIndicator.OccupiedBeds);
+            using var user = await fixture.StandardUserClientAsync();
+            using var allowed = await user.PostAsJsonAsync(
+                "/simulations/transfer",
+                new TransferSimulationRequest("420360", "420900", BedTypes.AdultIcu, 2, "2026-06"));
+            Assert.Equal(HttpStatusCode.OK, allowed.StatusCode);
 
-            // 2. Approved decision updates occupancy in PostgreSQL (RN-09)
-            var approveResponse = await client.PostAsJsonAsync(
-                "/transfers/decisions",
-                new TransferDecisionRequest("420360", "420900", BedTypes.AdultIcu, 2, "approved", "2026-06", "Remanejamento preventivo aprovado"));
-            Assert.Equal(HttpStatusCode.OK, approveResponse.StatusCode);
-            var approvedRecord = await approveResponse.Content.ReadFromJsonAsync<TransferDecisionRecordDto>();
-            Assert.NotNull(approvedRecord);
-            Assert.Equal("approved", approvedRecord!.Status);
+            using var forbidden = await user.PostAsJsonAsync(
+                "/simulations/transfer",
+                new TransferSimulationRequest("420360", "421930", BedTypes.AdultIcu, 2, "2026-06"));
+            Assert.Equal(HttpStatusCode.Forbidden, forbidden.StatusCode);
 
-            var afterApprove = await client.GetFromJsonAsync<RegionalOverviewResponse>(
-                "/regions/42008/overview?bedType=uti_adulto&month=2026-06");
-            var camposNovosAfter = afterApprove!.Municipalities.Single(m => m.MunicipalityId == "420360");
-            var joacabaAfter = afterApprove.Municipalities.Single(m => m.MunicipalityId == "420900");
-            Assert.Equal(7, camposNovosAfter.CurrentIndicator.OccupiedBeds);
-            Assert.Equal(70.0, camposNovosAfter.CurrentIndicator.OccupancyRate);
-            Assert.Equal(OccupancyStatuses.Normal, camposNovosAfter.CurrentIndicator.Status);
-            Assert.Equal(28, joacabaAfter.CurrentIndicator.OccupiedBeds);
-            Assert.Equal(70.0, joacabaAfter.CurrentIndicator.OccupancyRate);
-
-            // 3. Decision history lists both decisions
-            var history = await client.GetFromJsonAsync<List<TransferDecisionRecordDto>>("/transfers/decisions");
-            Assert.NotNull(history);
-            Assert.True(history!.Count >= 2);
+            foreach (var decision in new[] { "approved", "rejected" })
+            {
+                using var response = await user.PostAsJsonAsync(
+                    "/transfers/decisions",
+                    new TransferDecisionRequest("420360", "421930", BedTypes.AdultIcu, 2, decision, "2026-06"));
+                Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+            }
         }
         finally
         {
-            // 4. Demo reset restores original baseline occupancy
-            var resetResponse = await client.PostAsync("/demo/reset", content: null);
-            Assert.Equal(HttpStatusCode.OK, resetResponse.StatusCode);
-            var resetPayload = await resetResponse.Content.ReadFromJsonAsync<DemoResetResponse>();
-            Assert.NotNull(resetPayload);
-            Assert.True(resetPayload!.Reset);
+            using var restore = await manager.PutAsJsonAsync(permissionsUrl, original);
+            restore.EnsureSuccessStatusCode();
+        }
+    }
+
+    [Fact]
+    public async Task TransferDecisions_ApplyOnlyApprovedTransfersToTheProjectedWindow()
+    {
+        using var client = await fixture.AuthenticatedClientAsync();
+        const string originForecast = "/regions/42008/forecasts?municipalityId=420360&bedType=uti_adulto&month=2027-01";
+        const string destinationForecast = "/regions/42008/forecasts?municipalityId=420900&bedType=uti_adulto&month=2027-01";
+        const string overview = "/regions/42008/overview?bedType=uti_adulto&month=2027-01";
+
+        try
+        {
+            using var rejection = await client.PostAsJsonAsync(
+                "/transfers/decisions",
+                new TransferDecisionRequest("420360", "420900", BedTypes.AdultIcu, 2, "rejected", "2027-01"));
+            var rejected = await rejection.Content.ReadFromJsonAsync<TransferDecisionRecordDto>();
+            Assert.Equal(HttpStatusCode.OK, rejection.StatusCode);
+            Assert.Equal("rejected", rejected?.Status);
+            var unchanged = await client.GetFromJsonAsync<MunicipalityForecastResponse>(originForecast);
+            Assert.Equal(90.0, unchanged!.BedDayForecast!.PressurePercent);
+
+            using var approval = await client.PostAsJsonAsync(
+                "/transfers/decisions",
+                new TransferDecisionRequest("420360", "420900", BedTypes.AdultIcu, 2, "approved", "2027-01"));
+            Assert.Equal(HttpStatusCode.OK, approval.StatusCode);
+            var recorded = Assert.IsType<TransferDecisionRecordDto>(
+                await approval.Content.ReadFromJsonAsync<TransferDecisionRecordDto>());
+            Assert.Equal("2027-02", recorded.ForecastMonth);
+            Assert.Equal(90.0, recorded.OriginRateBefore);
+            Assert.Equal(70.0, recorded.OriginRateAfter);
+            Assert.Equal(65.0, recorded.DestinationRateBefore);
+            Assert.Equal(70.0, recorded.DestinationRateAfter);
+
+            var origin = await client.GetFromJsonAsync<MunicipalityForecastResponse>(originForecast);
+            var destination = await client.GetFromJsonAsync<MunicipalityForecastResponse>(destinationForecast);
+            Assert.Equal(196L, origin!.BedDayForecast!.DemandBedDays);
+            Assert.Equal(784L, destination!.BedDayForecast!.DemandBedDays);
+
+            var baseline = await client.GetFromJsonAsync<RegionalOverviewResponse>(overview);
+            Assert.Equal(9, baseline!.Municipalities.Single(m => m.MunicipalityId == "420360").CurrentIndicator.OccupiedBeds);
+            Assert.Equal(26, baseline.Municipalities.Single(m => m.MunicipalityId == "420900").CurrentIndicator.OccupiedBeds);
+
+            var history = await client.GetFromJsonAsync<List<TransferDecisionRecordDto>>("/transfers/decisions");
+            Assert.Contains(history!, row => row.Id == recorded.Id && row.ForecastMonth == "2027-02");
+            Assert.Contains(history!, row => row.Id == rejected!.Id && row.Status == "rejected");
+        }
+        finally
+        {
+            using var reset = await client.PostAsync("/demo/reset", content: null);
+            Assert.Equal(HttpStatusCode.OK, reset.StatusCode);
         }
 
-        var restored = await client.GetFromJsonAsync<RegionalOverviewResponse>(
-            "/regions/42008/overview?bedType=uti_adulto&month=2026-06");
-        Assert.Equal(9, restored!.Municipalities.Single(m => m.MunicipalityId == "420360").CurrentIndicator.OccupiedBeds);
-        Assert.Equal(90.0, restored.Municipalities.Single(m => m.MunicipalityId == "420360").CurrentIndicator.OccupancyRate);
-        Assert.Equal(26, restored.Municipalities.Single(m => m.MunicipalityId == "420900").CurrentIndicator.OccupiedBeds);
+        var restored = await client.GetFromJsonAsync<MunicipalityForecastResponse>(originForecast);
+        Assert.Equal(90.0, restored!.BedDayForecast!.PressurePercent);
+    }
+
+    [Fact]
+    public async Task ConcurrentApprovals_RevalidateCapacityUnderTheSameWindowLock()
+    {
+        using var client = await fixture.AuthenticatedClientAsync();
+        var decision = new TransferDecisionRequest("420360", "420900", BedTypes.AdultIcu, 4, "approved", "2027-01");
+
+        try
+        {
+            var responses = await Task.WhenAll(
+                client.PostAsJsonAsync("/transfers/decisions", decision),
+                client.PostAsJsonAsync("/transfers/decisions", decision));
+            using var first = responses[0];
+            using var second = responses[1];
+
+            Assert.Single(responses, response => response.StatusCode == HttpStatusCode.OK);
+            using var blocked = Assert.Single(responses, response => response.StatusCode == HttpStatusCode.UnprocessableEntity);
+            var problem = await blocked.Content.ReadFromJsonAsync<JsonElement>();
+            Assert.Contains("85%", problem.GetProperty("detail").GetString());
+        }
+        finally
+        {
+            using var reset = await client.PostAsync("/demo/reset", content: null);
+            Assert.Equal(HttpStatusCode.OK, reset.StatusCode);
+        }
     }
 
     [Fact]

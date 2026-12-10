@@ -125,6 +125,7 @@ class OccupancyStatuses {
   static const normal = 'Normal';
   static const attention = 'Atenção';
   static const critical = 'Crítico';
+  static const noData = 'Sem dados';
 }
 
 /// RN-04: < 75% Normal, 75%..85% Atenção, > 85% Crítico.
@@ -135,7 +136,8 @@ String classifyOccupancyStatus(double occupancyRate) {
 }
 
 /// RN-04: < 75% #2E7D52, 75%..85% #D99B26, > 85% #D6453A.
-Color occupancyStatusColor(double occupancyRate) {
+Color occupancyStatusColor(double? occupancyRate) {
+  if (occupancyRate == null) return C.muted;
   if (occupancyRate > 85.0) return C.statusCritical;
   if (occupancyRate >= 75.0) return C.statusAttention;
   return C.statusNormal;
@@ -144,6 +146,7 @@ Color occupancyStatusColor(double occupancyRate) {
 Color riskColor(String status) => switch (status) {
       'Crítico' => C.statusCritical,
       'Alto' || 'Atenção' => C.statusAttention,
+      OccupancyStatuses.noData => C.muted,
       _ => C.statusNormal,
     };
 
@@ -546,6 +549,12 @@ class BedOccupancyIndicator {
   final String status;
   final String source;
   final bool simulated;
+  final bool hasOccupancyData;
+
+  double? get estimatedRate => hasOccupancyData ? occupancyRate : null;
+  String get bedSummary => hasOccupancyData
+      ? '$occupiedBeds/$totalBeds leitos · ${availableBeds == 1 ? '1 livre' : '$availableBeds livres'}'
+      : '$totalBeds leitos SUS cadastrados';
 
   const BedOccupancyIndicator({
     required this.bedType,
@@ -553,10 +562,12 @@ class BedOccupancyIndicator {
     required this.totalBeds,
     required this.occupiedBeds,
     required this.availableBeds,
-    required this.status,
+    required String status,
     required this.source,
     required this.simulated,
-  });
+    bool? hasOccupancyData,
+  })  : hasOccupancyData = hasOccupancyData ?? (totalBeds > 0),
+        status = (hasOccupancyData ?? (totalBeds > 0)) ? status : OccupancyStatuses.noData;
 
   factory BedOccupancyIndicator.fromJson(Map<String, dynamic> json) {
     final rate = _toDouble(json['taxa_ocupacao']);
@@ -569,6 +580,7 @@ class BedOccupancyIndicator {
       status: _toString(json['status'], classifyOccupancyStatus(rate)),
       source: _toString(json['fonte'], 'CNES + SIH/SUS'),
       simulated: _toBool(json['simulado']),
+      hasOccupancyData: json['ocupacao_disponivel'] as bool?,
     );
   }
 }
@@ -753,6 +765,7 @@ class RegionalKpis {
   final int criticalAlerts;
   final int monthlyAdmissions;
   final double occupancyDeltaPp;
+  final bool hasOccupancyData;
 
   const RegionalKpis({
     required this.occupancyRate,
@@ -765,7 +778,8 @@ class RegionalKpis {
     required this.criticalAlerts,
     required this.monthlyAdmissions,
     required this.occupancyDeltaPp,
-  });
+    bool? hasOccupancyData,
+  }) : hasOccupancyData = hasOccupancyData ?? (totalBeds > 0);
 
   factory RegionalKpis.fromJson(Map<String, dynamic> json) => RegionalKpis(
         occupancyRate: _toDouble(json['taxa_ocupacao']),
@@ -778,6 +792,7 @@ class RegionalKpis {
         criticalAlerts: _toInt(json['alertas_criticos']),
         monthlyAdmissions: _toInt(json['internacoes_mes']),
         occupancyDeltaPp: _toDouble(json['variacao_ocupacao_pp']),
+        hasOccupancyData: json['ocupacao_disponivel'] as bool?,
       );
 }
 
@@ -787,6 +802,7 @@ class CapacitySeriesPoint {
   final int admissionDemand;
   final int susBeds;
   final double occupancyRate;
+  final bool hasOccupancyData;
 
   const CapacitySeriesPoint({
     required this.month,
@@ -794,7 +810,8 @@ class CapacitySeriesPoint {
     required this.admissionDemand,
     required this.susBeds,
     required this.occupancyRate,
-  });
+    bool? hasOccupancyData,
+  }) : hasOccupancyData = hasOccupancyData ?? (susBeds > 0);
 
   factory CapacitySeriesPoint.fromJson(Map<String, dynamic> json) => CapacitySeriesPoint(
         month: _toString(json['mes']),
@@ -802,6 +819,7 @@ class CapacitySeriesPoint {
         admissionDemand: _toInt(json['demanda_internacoes']),
         susBeds: _toInt(json['leitos_sus']),
         occupancyRate: _toDouble(json['taxa_ocupacao']),
+        hasOccupancyData: json['ocupacao_disponivel'] as bool?,
       );
 }
 
@@ -813,6 +831,9 @@ class MacroTerritoryStatus {
   final int totalBeds;
   final int occupiedBeds;
   final String primaryRegionId;
+  final bool hasOccupancyData;
+
+  double? get estimatedRate => hasOccupancyData ? occupancyRate : null;
 
   const MacroTerritoryStatus({
     required this.hub,
@@ -822,7 +843,8 @@ class MacroTerritoryStatus {
     required this.totalBeds,
     required this.occupiedBeds,
     required this.primaryRegionId,
-  });
+    bool? hasOccupancyData,
+  }) : hasOccupancyData = hasOccupancyData ?? (totalBeds > 0);
 
   factory MacroTerritoryStatus.fromJson(Map<String, dynamic> json) {
     final rate = _toDouble(json['taxa_ocupacao']);
@@ -834,6 +856,7 @@ class MacroTerritoryStatus {
       totalBeds: _toInt(json['leitos_totais']),
       occupiedBeds: _toInt(json['leitos_ocupados']),
       primaryRegionId: _toString(json['regiao_principal_id']),
+      hasOccupancyData: json['ocupacao_disponivel'] as bool?,
     );
   }
 }
@@ -904,6 +927,53 @@ class ForecastPoint {
       );
 }
 
+class BedDayForecast {
+  final DateTime windowStart;
+  final DateTime windowEnd;
+  final String granularity;
+  final String capacityReferenceMonth;
+  final int referenceBeds;
+  final int demandBedDays;
+  final int capacityBedDays;
+  final int marginBedDays;
+  final int deficitBedDays;
+  final double pressurePercent;
+  final String status;
+  final int seasonalMonths;
+
+  int get windowDays => windowEnd.difference(windowStart).inDays + 1;
+
+  const BedDayForecast({
+    required this.windowStart,
+    required this.windowEnd,
+    required this.granularity,
+    required this.capacityReferenceMonth,
+    required this.referenceBeds,
+    required this.demandBedDays,
+    required this.capacityBedDays,
+    required this.marginBedDays,
+    required this.deficitBedDays,
+    required this.pressurePercent,
+    required this.status,
+    required this.seasonalMonths,
+  });
+
+  factory BedDayForecast.fromJson(Map<String, dynamic> json) => BedDayForecast(
+        windowStart: DateTime.parse("${json['inicio_janela']}T00:00:00Z"),
+        windowEnd: DateTime.parse("${json['fim_janela']}T00:00:00Z"),
+        granularity: _toString(json['granularidade']),
+        capacityReferenceMonth: _toString(json['competencia_capacidade']),
+        referenceBeds: _toInt(json['leitos_sus_referencia']),
+        demandBedDays: _toInt(json['demanda_leitos_dia']),
+        capacityBedDays: _toInt(json['capacidade_leitos_dia']),
+        marginBedDays: _toInt(json['margem_leitos_dia']),
+        deficitBedDays: _toInt(json['deficit_leitos_dia']),
+        pressurePercent: _toDouble(json['pressao_percentual']),
+        status: _toString(json['status']),
+        seasonalMonths: _toInt(json['competencias_sazonais']),
+      );
+}
+
 class MunicipalityForecast {
   final String municipalityId;
   final String municipalityName;
@@ -924,6 +994,7 @@ class MunicipalityForecast {
   final bool exceedsCriticalLimit;
   final String earlyWarningMessage;
   final String operationalOpportunityMessage;
+  final BedDayForecast? bedDayForecast;
   final String source;
   final bool simulated;
 
@@ -947,6 +1018,7 @@ class MunicipalityForecast {
     required this.exceedsCriticalLimit,
     required this.earlyWarningMessage,
     required this.operationalOpportunityMessage,
+    this.bedDayForecast,
     required this.source,
     required this.simulated,
   });
@@ -975,6 +1047,10 @@ class MunicipalityForecast {
         exceedsCriticalLimit: _toBool(json['ultrapassa_limite_critico']),
         earlyWarningMessage: _toString(json['alerta_sinal']),
         operationalOpportunityMessage: _toString(json['oportunidade_operacional']),
+        bedDayForecast: switch (json['demanda_capacidade']) {
+          Map<String, dynamic> projection => BedDayForecast.fromJson(projection),
+          _ => null,
+        },
         source: _toString(json['fonte'], 'SIH/SUS + CNES'),
         simulated: _toBool(json['simulado'], true),
       );
@@ -1056,6 +1132,15 @@ class ReceiverMunicipality {
   final int safeReceptionCapacity;
   final String source;
   final bool simulated;
+  final BedDayForecast? projectedDemand;
+  final bool? hasFlowHistory;
+  final String? rankingReason;
+
+  double? get pressurePercent => projectedDemand?.pressurePercent ?? currentIndicator.estimatedRate;
+  String get pressureStatus => projectedDemand?.status ?? currentIndicator.status;
+  String get flowLabel => (hasFlowHistory ?? (historicalMonthlyFlow > 0))
+      ? '${fmtInt(historicalMonthlyFlow)} internações/mês em média'
+      : 'Sem histórico de fluxo';
 
   const ReceiverMunicipality({
     required this.municipalityId,
@@ -1069,6 +1154,9 @@ class ReceiverMunicipality {
     required this.safeReceptionCapacity,
     required this.source,
     required this.simulated,
+    this.projectedDemand,
+    this.hasFlowHistory,
+    this.rankingReason,
   });
 
   factory ReceiverMunicipality.fromJson(Map<String, dynamic> json) => ReceiverMunicipality(
@@ -1085,6 +1173,42 @@ class ReceiverMunicipality {
         safeReceptionCapacity: _toInt(json['capacidade_recepcao_segura']),
         source: _toString(json['fonte'], 'CNES + SIH/SUS + IBGE'),
         simulated: _toBool(json['simulado']),
+        projectedDemand: switch (json['demanda_projetada']) {
+          Map<String, dynamic> projection => BedDayForecast.fromJson(projection),
+          _ => null,
+        },
+        hasFlowHistory: json['historico_fluxo_disponivel'] as bool?,
+        rankingReason: _toNullableString(json['justificativa_ranking']),
+      );
+}
+
+class TransferWindow {
+  final int transferredBedDays;
+  final BedDayForecast originBefore;
+  final BedDayForecast originAfter;
+  final BedDayForecast destinationBefore;
+  final BedDayForecast destinationAfter;
+  final bool originLeavesCritical;
+  final bool destinationBelowLimit;
+
+  const TransferWindow({
+    required this.transferredBedDays,
+    required this.originBefore,
+    required this.originAfter,
+    required this.destinationBefore,
+    required this.destinationAfter,
+    required this.originLeavesCritical,
+    required this.destinationBelowLimit,
+  });
+
+  factory TransferWindow.fromJson(Map<String, dynamic> json) => TransferWindow(
+        transferredBedDays: _toInt(json['leitos_dia_remanejados']),
+        originBefore: BedDayForecast.fromJson(json['origem_antes'] as Map<String, dynamic>),
+        originAfter: BedDayForecast.fromJson(json['origem_depois'] as Map<String, dynamic>),
+        destinationBefore: BedDayForecast.fromJson(json['destino_antes'] as Map<String, dynamic>),
+        destinationAfter: BedDayForecast.fromJson(json['destino_depois'] as Map<String, dynamic>),
+        originLeavesCritical: _toBool(json['origem_sai_da_faixa_critica']),
+        destinationBelowLimit: _toBool(json['destino_abaixo_do_limite']),
       );
 }
 
@@ -1106,6 +1230,12 @@ class TransferSimulation {
   final String rationale;
   final String source;
   final bool simulated;
+  final TransferWindow? projectedWindow;
+
+  double? get originPressureBefore => projectedWindow?.originBefore.pressurePercent ?? originBefore.estimatedRate;
+  double? get originPressureAfter => projectedWindow?.originAfter.pressurePercent ?? originAfter.estimatedRate;
+  double? get destinationPressureBefore => projectedWindow?.destinationBefore.pressurePercent ?? destinationBefore.estimatedRate;
+  double? get destinationPressureAfter => projectedWindow?.destinationAfter.pressurePercent ?? destinationAfter.estimatedRate;
 
   const TransferSimulation({
     required this.feasible,
@@ -1125,6 +1255,7 @@ class TransferSimulation {
     required this.rationale,
     required this.source,
     required this.simulated,
+    this.projectedWindow,
   });
 
   factory TransferSimulation.fromJson(Map<String, dynamic> json) => TransferSimulation(
@@ -1145,6 +1276,10 @@ class TransferSimulation {
         rationale: _toString(json['justificativa']),
         source: _toString(json['fonte'], 'Simulação SAURU (CNES + SIH/SUS)'),
         simulated: _toBool(json['simulado'], true),
+        projectedWindow: switch (json['janela_projetada']) {
+          Map<String, dynamic> window => TransferWindow.fromJson(window),
+          _ => null,
+        },
       );
 }
 
@@ -1169,6 +1304,7 @@ class TransferDecisionRecord {
   final DateTime decidedAt;
   final String? note;
   final bool simulated;
+  final String? forecastMonth;
 
   const TransferDecisionRecord({
     required this.id,
@@ -1191,6 +1327,7 @@ class TransferDecisionRecord {
     required this.decidedAt,
     this.note,
     required this.simulated,
+    this.forecastMonth,
   });
 
   factory TransferDecisionRecord.fromJson(Map<String, dynamic> json) => TransferDecisionRecord(
@@ -1214,6 +1351,7 @@ class TransferDecisionRecord {
         decidedAt: _toDateTime(json['decidido_em']),
         note: _toNullableString(json['observacao']),
         simulated: _toBool(json['simulado'], true),
+        forecastMonth: _toNullableString(json['mes_projetado']),
       );
 }
 
@@ -1243,6 +1381,7 @@ class DataSourceItem {
   final String kind;
   final String status;
   final int recordCount;
+  final String? sourceReference;
 
   const DataSourceItem({
     required this.source,
@@ -1252,6 +1391,7 @@ class DataSourceItem {
     required this.kind,
     required this.status,
     required this.recordCount,
+    this.sourceReference,
   });
 
   factory DataSourceItem.fromJson(Map<String, dynamic> json) => DataSourceItem(
@@ -1262,6 +1402,37 @@ class DataSourceItem {
         kind: _toString(json['tipo']),
         status: _toString(json['status']),
         recordCount: _toInt(json['registros']),
+        sourceReference: _toNullableString(json['referencia_fonte']),
+      );
+}
+
+class RegionalDataCoverage {
+  final String regionId;
+  final String referenceMonth;
+  final String bedType;
+  final int registeredMunicipalities;
+  final int municipalitiesWithBedsAndAdmissions;
+  final bool hasRegionalFlow;
+  final bool meetsMinimumCoverage;
+
+  const RegionalDataCoverage({
+    required this.regionId,
+    required this.referenceMonth,
+    required this.bedType,
+    required this.registeredMunicipalities,
+    required this.municipalitiesWithBedsAndAdmissions,
+    required this.hasRegionalFlow,
+    required this.meetsMinimumCoverage,
+  });
+
+  factory RegionalDataCoverage.fromJson(Map<String, dynamic> json) => RegionalDataCoverage(
+        regionId: _toString(json['regiao_id']),
+        referenceMonth: _toString(json['mes_referencia']),
+        bedType: _toString(json['tipo_leito']),
+        registeredMunicipalities: _toInt(json['municipios_cadastrados']),
+        municipalitiesWithBedsAndAdmissions: _toInt(json['municipios_com_leitos_e_internacoes']),
+        hasRegionalFlow: _toBool(json['tem_fluxo_regional']),
+        meetsMinimumCoverage: _toBool(json['cobertura_minima']),
       );
 }
 
@@ -1272,6 +1443,7 @@ class DataGovernance {
   final String referenceMonth;
   final List<TransferDecisionRecord> recentDecisions;
   final String transparencyNotice;
+  final RegionalDataCoverage? coverage;
 
   const DataGovernance({
     required this.sources,
@@ -1280,16 +1452,21 @@ class DataGovernance {
     required this.referenceMonth,
     required this.recentDecisions,
     required this.transparencyNotice,
+    this.coverage,
   });
 
-  factory DataGovernance.fromJson(Map<String, dynamic> json) => DataGovernance(
-        sources: _toList(json['fontes'], DataSourceItem.fromJson),
-        totalLoadedRecords: _toInt(json['total_registros_carregados']),
-        lastLoadedAt: _toNullableDateTime(json['ultima_carga']),
-        referenceMonth: _toString(json['competencia_referencia'], '2026-06'),
-        recentDecisions: _toList(json['decisoes_recentes'], TransferDecisionRecord.fromJson),
-        transparencyNotice: _toString(json['aviso_transparencia']),
-      );
+  factory DataGovernance.fromJson(Map<String, dynamic> json) {
+    final coverage = json['cobertura_recorte'];
+    return DataGovernance(
+      sources: _toList(json['fontes'], DataSourceItem.fromJson),
+      totalLoadedRecords: _toInt(json['total_registros_carregados']),
+      lastLoadedAt: _toNullableDateTime(json['ultima_carga']),
+      referenceMonth: _toString(json['competencia_referencia'], '2026-06'),
+      recentDecisions: _toList(json['decisoes_recentes'], TransferDecisionRecord.fromJson),
+      transparencyNotice: _toString(json['aviso_transparencia']),
+      coverage: coverage is Map<String, dynamic> ? RegionalDataCoverage.fromJson(coverage) : null,
+    );
+  }
 }
 
 class AgentStatus {
@@ -1489,19 +1666,34 @@ String fmtDecimal(double v, [int digits = 1]) => v.toStringAsFixed(digits).repla
 
 String fmtPercent(double v) => '${fmtDecimal(v)}%';
 
+String fmtOccupancy(double? rate) => rate == null ? OccupancyStatuses.noData : fmtPercent(rate);
+
+String fmtProjectedPressure(double? rate) {
+  if (rate == null) return OccupancyStatuses.noData;
+
+  final label = fmtPercent(rate);
+  if (label == '85,0%' && rate != 85) return rate < 85 ? '< 85,0%' : '> 85,0%';
+  if (label == '100,0%' && rate > 100) return '> 100,0%';
+  return label;
+}
+
 String fmtKm(double v) => '${fmtDecimal(v)} km';
 
 String fmtSignedPercent(double v) => '${v >= 0 ? '+' : ''}${fmtDecimal(v)}%';
 
 String fmtDeltaPp(double v) => '${v >= 0 ? '+' : ''}${fmtDecimal(v)} p.p.';
 
+String fmtDatePtBr(DateTime date) {
+  final dd = date.day.toString().padLeft(2, '0');
+  final mm = date.month.toString().padLeft(2, '0');
+  return '$dd/$mm/${date.year}';
+}
+
 String fmtDateTimePtBr(DateTime dt) {
   final local = dt.toLocal();
-  final dd = local.day.toString().padLeft(2, '0');
-  final mm = local.month.toString().padLeft(2, '0');
   final hh = local.hour.toString().padLeft(2, '0');
   final mi = local.minute.toString().padLeft(2, '0');
-  return '$dd/$mm/${local.year} $hh:$mi';
+  return '${fmtDatePtBr(local)} $hh:$mi';
 }
 
 String fmtMonthLabel(String yyyyMm) {

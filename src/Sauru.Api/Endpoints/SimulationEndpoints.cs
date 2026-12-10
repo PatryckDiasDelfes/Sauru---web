@@ -27,7 +27,7 @@ public class SimulationEndpoints : ICarterModule
             })
             .RequireAuthorization()
             .WithTags("Simulation")
-            .WithSummary("Seleciona até 3 municípios receptores em status Normal na mesma CIR ordenados por distância (RN-07)");
+            .WithSummary("Ordena até 3 destinos elegíveis na mesma CIR pelo fluxo histórico, distância e pressão projetada (RN-07)");
 
         app.MapPost("/simulations/transfer", async (
                 TransferSimulationRequest request,
@@ -38,11 +38,12 @@ public class SimulationEndpoints : ICarterModule
             {
                 await accessControl.EnsureHasFunctionAsync(currentUser.Id, AppFunctions.RunSimulation, ct);
                 await accessControl.EnsureHasModuleForMunicipalityAsync(currentUser.Id, request.OriginId, AppModules.Planning, ct);
+                await accessControl.EnsureHasModuleForMunicipalityAsync(currentUser.Id, request.DestinationId, AppModules.Planning, ct);
                 return Results.Ok(await simulationService.SimulateTransferAsync(request, ct));
             })
             .RequireAuthorization()
             .WithTags("Simulation")
-            .WithSummary("Simula transferência preventiva (somente leitura) com bloqueio RN-08 para destino >= 85%");
+            .WithSummary("Simula remanejamento na janela mensal e bloqueia destinos que atingiriam 85% (RN-08)");
 
         app.MapPost("/transfers/decisions", async (
                 TransferDecisionRequest request,
@@ -65,11 +66,12 @@ public class SimulationEndpoints : ICarterModule
                 }
 
                 await accessControl.EnsureHasModuleForMunicipalityAsync(currentUser.Id, request.OriginId, AppModules.Planning, ct);
+                await accessControl.EnsureHasModuleForMunicipalityAsync(currentUser.Id, request.DestinationId, AppModules.Planning, ct);
                 return Results.Ok(await simulationService.RecordDecisionAsync(request, currentUser.Id, ct));
             })
             .RequireAuthorization()
             .WithTags("Simulation")
-            .WithSummary("Registra aprovação ou recusa do gestor regional, atualizando ocupação somente quando aprovada (RN-09)");
+            .WithSummary("Registra a decisão simulada e aplica os remanejamentos aprovados à janela projetada (RN-09)");
 
         app.MapGet("/transfers/decisions", async (
                 string? regionId,

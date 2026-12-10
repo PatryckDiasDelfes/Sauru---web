@@ -95,17 +95,17 @@ class _SparkPainter extends ViewBoxPainter {
   bool shouldRepaint(_SparkPainter oldDelegate) => oldDelegate.color != color;
 }
 
-/// Série histórica real de taxa de ocupação regional com linha de corte crítica de 85%.
+/// Série histórica de ocupação regional estimada com linha de corte crítica de 85%.
 class CapacityChart extends StatelessWidget {
   final List<CapacitySeriesPoint> series;
   const CapacityChart({super.key, required this.series});
 
   @override
   Widget build(BuildContext context) {
-    if (series.isEmpty) {
+    if (!series.any((point) => point.hasOccupancyData)) {
       return const SizedBox(
         height: 200,
-        child: Center(child: Text('Sem série histórica disponível para o recorte selecionado.', style: TextStyle(color: C.muted))),
+        child: Center(child: Text('Sem histórico de ocupação para este recorte.', style: TextStyle(color: C.muted))),
       );
     }
     const labelStyle = TextStyle(fontSize: 11, color: C.muted);
@@ -138,10 +138,13 @@ class CapacityChart extends StatelessWidget {
             children: [
               for (final p in series)
                 Flexible(
-                  child: Text(
-                    compact ? p.label.split('/').first : p.label,
-                    overflow: TextOverflow.ellipsis,
-                    style: labelStyle,
+                  child: Tooltip(
+                    message: '${p.label} · ${fmtOccupancy(p.hasOccupancyData ? p.occupancyRate : null)}',
+                    child: Text(
+                      compact ? p.label.split('/').first : p.label,
+                      overflow: TextOverflow.ellipsis,
+                      style: labelStyle,
+                    ),
                   ),
                 ),
             ],
@@ -192,33 +195,44 @@ class _CapacityPainter extends CustomPainter {
     final count = series.length;
     final padX = 12.0;
     final usableW = math.max(1.0, w - padX * 2);
-    final pts = <Offset>[];
-    for (var i = 0; i < count; i++) {
-      final x = count == 1 ? w / 2 : padX + (i / (count - 1)) * usableW;
-      pts.add(Offset(x, yForRate(series[i].occupancyRate)));
-    }
+    final segment = <Offset>[];
+    final points = <Offset, double>{};
 
-    if (pts.length >= 2) {
-      final area = Path()..moveTo(pts.first.dx, bottom);
-      for (final p in pts) {
+    void drawSegment() {
+      if (segment.length < 2) return;
+      final area = Path()..moveTo(segment.first.dx, bottom);
+      for (final p in segment) {
         area.lineTo(p.dx, p.dy);
       }
       area
-        ..lineTo(pts.last.dx, bottom)
+        ..lineTo(segment.last.dx, bottom)
         ..close();
       c.drawPath(area, Paint()..color = C.orange.withValues(alpha: .08));
 
-      final line = Path()..moveTo(pts.first.dx, pts.first.dy);
-      for (var i = 1; i < pts.length; i++) {
-        line.lineTo(pts[i].dx, pts[i].dy);
+      final line = Path()..moveTo(segment.first.dx, segment.first.dy);
+      for (final p in segment.skip(1)) {
+        line.lineTo(p.dx, p.dy);
       }
       c.drawPath(line, _stroke(C.orange, 2.6));
     }
 
-    for (var i = 0; i < pts.length; i++) {
-      final ptColor = occupancyStatusColor(series[i].occupancyRate);
-      c.drawCircle(pts[i], 5.5, Paint()..color = Colors.white);
-      c.drawCircle(pts[i], 3.8, Paint()..color = ptColor);
+    for (var i = 0; i < count; i++) {
+      final point = series[i];
+      if (!point.hasOccupancyData) {
+        drawSegment();
+        segment.clear();
+        continue;
+      }
+      final x = count == 1 ? w / 2 : padX + (i / (count - 1)) * usableW;
+      final pos = Offset(x, yForRate(point.occupancyRate));
+      segment.add(pos);
+      points[pos] = point.occupancyRate;
+    }
+    drawSegment();
+
+    for (final point in points.entries) {
+      c.drawCircle(point.key, 5.5, Paint()..color = Colors.white);
+      c.drawCircle(point.key, 3.8, Paint()..color = occupancyStatusColor(point.value));
     }
   }
 
@@ -494,9 +508,7 @@ class _MapPainter extends CustomPainter {
     for (final e in HealthMap._paths.entries) {
       final active = e.key == selectedHub;
       final territory = byHub[e.key];
-      final baseColor = territory != null
-          ? occupancyStatusColor(territory.occupancyRate)
-          : C.sage2;
+      final baseColor = occupancyStatusColor(territory?.estimatedRate);
       canvas.drawPath(
         e.value,
         Paint()..color = active ? baseColor : baseColor.withValues(alpha: .78),
@@ -515,7 +527,8 @@ class _MapPainter extends CustomPainter {
       for (final e in HealthMap.labels.entries) {
         final active = e.key == selectedHub;
         final territory = byHub[e.key];
-        final rateLabel = large && territory != null ? ' ${fmtPercent(territory.occupancyRate)}' : '';
+        final rate = territory?.estimatedRate;
+        final rateLabel = large ? (rate == null ? ' —' : ' ${fmtPercent(rate)}') : '';
         final tp = TextPainter(
           text: TextSpan(
             text: '${e.key}$rateLabel',
@@ -567,18 +580,19 @@ class _MapPainter extends CustomPainter {
 
 /// Anel de ocupação colorido conforme faixas RN-04.
 class PressureRing extends StatelessWidget {
-  final double occupancyRate;
+  final double? occupancyRate;
   const PressureRing(this.occupancyRate, {super.key});
   @override
   Widget build(BuildContext context) {
-    final color = occupancyStatusColor(occupancyRate);
+    final rate = occupancyRate;
+    final color = occupancyStatusColor(rate);
     return SizedBox(
       width: 144,
       height: 144,
       child: Stack(alignment: Alignment.center, children: [
         SizedBox.expand(
           child: TweenAnimationBuilder<double>(
-            tween: Tween(end: (occupancyRate / 100.0).clamp(0.0, 1.0)),
+            tween: Tween(end: ((rate ?? 0) / 100.0).clamp(0.0, 1.0).toDouble()),
             duration: const Duration(milliseconds: 450),
             builder: (_, v, __) => CircularProgressIndicator(
               value: v,
@@ -591,10 +605,10 @@ class PressureRing extends StatelessWidget {
         ),
         Column(mainAxisSize: MainAxisSize.min, children: [
           Text(
-            fmtPercent(occupancyRate),
-            style: TextStyle(fontSize: 26, fontWeight: FontWeight.w800, color: color),
+            fmtOccupancy(rate),
+            style: TextStyle(fontSize: rate == null ? 18 : 26, fontWeight: FontWeight.w800, color: color),
           ),
-          const Text('OCUPAÇÃO', style: TextStyle(fontSize: 10, letterSpacing: 1.2, color: C.muted)),
+          const Text('OCUPAÇÃO ESTIMADA', style: TextStyle(fontSize: 10, color: C.muted)),
         ]),
       ]),
     );
@@ -608,6 +622,13 @@ class BeforeAfterComparisonChart extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final window = simulation.projectedWindow;
+    final scale = [
+      simulation.originPressureBefore,
+      simulation.originPressureAfter,
+      simulation.destinationPressureBefore,
+      simulation.destinationPressureAfter,
+    ].whereType<double>().fold(100.0, (current, rate) => math.max(current, rate));
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       Wrap(
         spacing: 10,
@@ -634,12 +655,18 @@ class BeforeAfterComparisonChart extends StatelessWidget {
         title: 'Origem · ${simulation.originName}',
         before: simulation.originBefore,
         after: simulation.originAfter,
+        projectedBefore: window?.originBefore,
+        projectedAfter: window?.originAfter,
+        scale: scale,
       ),
       const SizedBox(height: 16),
       _MunicipalityComparisonBlock(
         title: 'Destino · ${simulation.destinationName}',
         before: simulation.destinationBefore,
         after: simulation.destinationAfter,
+        projectedBefore: window?.destinationBefore,
+        projectedAfter: window?.destinationAfter,
+        scale: scale,
       ),
     ]);
   }
@@ -649,11 +676,17 @@ class _MunicipalityComparisonBlock extends StatelessWidget {
   final String title;
   final BedOccupancyIndicator before;
   final BedOccupancyIndicator after;
+  final BedDayForecast? projectedBefore;
+  final BedDayForecast? projectedAfter;
+  final double scale;
 
   const _MunicipalityComparisonBlock({
     required this.title,
     required this.before,
     required this.after,
+    required this.projectedBefore,
+    required this.projectedAfter,
+    required this.scale,
   });
 
   @override
@@ -661,9 +694,9 @@ class _MunicipalityComparisonBlock extends StatelessWidget {
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       Text(title, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13)),
       const SizedBox(height: 8),
-      _ThresholdBarRow(label: 'Antes', indicator: before),
+      _ThresholdBarRow(label: 'Antes', indicator: before, projection: projectedBefore, scale: scale),
       const SizedBox(height: 8),
-      _ThresholdBarRow(label: 'Depois', indicator: after),
+      _ThresholdBarRow(label: 'Depois', indicator: after, projection: projectedAfter, scale: scale),
     ]);
   }
 }
@@ -671,13 +704,27 @@ class _MunicipalityComparisonBlock extends StatelessWidget {
 class _ThresholdBarRow extends StatelessWidget {
   final String label;
   final BedOccupancyIndicator indicator;
+  final BedDayForecast? projection;
+  final double scale;
 
-  const _ThresholdBarRow({required this.label, required this.indicator});
+  const _ThresholdBarRow({
+    required this.label,
+    required this.indicator,
+    required this.projection,
+    required this.scale,
+  });
 
   @override
   Widget build(BuildContext context) {
-    final fillColor = occupancyStatusColor(indicator.occupancyRate);
-    final fraction = (indicator.occupancyRate / 100.0).clamp(0.0, 1.0);
+    final projected = projection;
+    final rate = projected?.pressurePercent ?? indicator.estimatedRate;
+    final fillColor = occupancyStatusColor(rate);
+    final fraction = ((rate ?? 0) / scale).clamp(0.0, 1.0).toDouble();
+    final detail = projected != null
+        ? '${fmtProjectedPressure(rate)}\n${fmtInt(projected.demandBedDays)}/${fmtInt(projected.capacityBedDays)} leitos-dia'
+        : indicator.hasOccupancyData
+            ? '${fmtOccupancy(rate)} (${indicator.occupiedBeds}/${indicator.totalBeds})'
+            : OccupancyStatuses.noData;
     return Row(children: [
       SizedBox(
         width: 52,
@@ -686,7 +733,7 @@ class _ThresholdBarRow extends StatelessWidget {
       Expanded(
         child: LayoutBuilder(builder: (context, c) {
           final width = c.maxWidth;
-          final cutoffX = width * 0.85;
+          final cutoffX = width * 85 / scale;
           return SizedBox(
             height: 22,
             child: Stack(clipBehavior: Clip.none, children: [
@@ -707,7 +754,7 @@ class _ThresholdBarRow extends StatelessWidget {
                 ),
               ),
               Positioned(
-                left: (cutoffX - 1).clamp(0.0, width - 2),
+                left: (cutoffX - 1).clamp(0.0, math.max(0.0, width - 2)).toDouble(),
                 top: 0,
                 bottom: 0,
                 child: Container(width: 2, color: C.statusCritical),
@@ -720,7 +767,7 @@ class _ThresholdBarRow extends StatelessWidget {
       SizedBox(
         width: 112,
         child: Text(
-          '${fmtPercent(indicator.occupancyRate)} (${indicator.occupiedBeds}/${indicator.totalBeds})',
+          detail,
           textAlign: TextAlign.right,
           style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: fillColor),
         ),

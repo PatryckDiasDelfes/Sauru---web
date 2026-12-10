@@ -119,6 +119,72 @@ public class DomainRulesTests
         Assert.True(result.ForecastIndicator.OccupancyRate < 65.0);
     }
 
+    [Theory]
+    [InlineData(BedTypes.AdultIcu, 120.0)]
+    [InlineData(BedTypes.Clinical, 480.0)]
+    public void EstimateBedDays_AllocatesRecordedDaysToTheSelectedBedType(string bedType, double expected)
+    {
+        var days = OccupancyCalculator.EstimateBedDays(
+            bedType, patientDays: 1500, icuDays: 300, selectedBeds: 20, familyBeds: 50);
+
+        Assert.Equal(expected, days, precision: 6);
+    }
+
+    [Theory]
+    [InlineData(0L, OccupancyStatuses.Normal, 300L, 0L)]
+    [InlineData(255L, OccupancyStatuses.Attention, 45L, 0L)]
+    [InlineData(256L, OccupancyStatuses.Critical, 44L, 0L)]
+    [InlineData(300L, OccupancyStatuses.Critical, 0L, 0L)]
+    [InlineData(301L, OccupancyStatuses.Critical, 0L, 1L)]
+    public void ForecastNextMonth_SeparatesCriticalPressureFromCapacityDeficit(
+        long demand, string status, long margin, long deficit)
+    {
+        var reference = new DateOnly(2026, 5, 1);
+        var projection = Assert.IsType<BedDayForecastDto>(OccupancyCalculator.ForecastNextMonth(
+            reference, [new(reference, 10, demand * 31.0 / 30.0)]));
+
+        Assert.Equal(new DateOnly(2026, 6, 1), projection.WindowStart);
+        Assert.Equal(new DateOnly(2026, 6, 30), projection.WindowEnd);
+        Assert.Equal("2026-05", projection.CapacityReferenceMonth);
+        Assert.Equal("mensal", projection.Granularity);
+        Assert.Equal(10, projection.ReferenceBeds);
+        Assert.Equal(300L, projection.CapacityBedDays);
+        Assert.Equal(demand, projection.DemandBedDays);
+        Assert.Equal(status, projection.Status);
+        Assert.Equal(margin, projection.MarginBedDays);
+        Assert.Equal(deficit, projection.DeficitBedDays);
+        Assert.Equal(100.0 * demand / 300, projection.PressurePercent);
+    }
+
+    [Fact]
+    public void ForecastNextMonth_UsesTheTargetSeasonAndTheRealLeapMonthDuration()
+    {
+        var reference = new DateOnly(2024, 1, 1);
+        var projection = Assert.IsType<BedDayForecastDto>(OccupancyCalculator.ForecastNextMonth(
+            reference,
+            [
+                new(new DateOnly(2023, 1, 1), 8, 124),
+                new(new DateOnly(2023, 2, 1), 8, 112),
+                new(reference, 10, 155)
+            ]));
+
+        // February's seasonal rate of 4 bed-days per day is adjusted by January's 25% rise.
+        Assert.Equal(new DateOnly(2024, 2, 29), projection.WindowEnd);
+        Assert.Equal(145L, projection.DemandBedDays);
+        Assert.Equal(290L, projection.CapacityBedDays);
+        Assert.Equal(1, projection.SeasonalMonths);
+    }
+
+    [Fact]
+    public void ForecastNextMonth_RequiresAdmissionsAndCapacityAtTheReferenceMonth()
+    {
+        var reference = new DateOnly(2026, 12, 1);
+        var previous = new MonthlyBedDayObservation(reference.AddMonths(-1), 10, 150);
+
+        Assert.Null(OccupancyCalculator.ForecastNextMonth(reference, [previous]));
+        Assert.Null(OccupancyCalculator.ForecastNextMonth(reference, [previous, new(reference, 0, 100)]));
+    }
+
     // ========================================================================
     // RN-06: Alert triggered when current OR 7d forecast is Critical (> 85%)
     // ========================================================================
@@ -138,47 +204,106 @@ public class DomainRulesTests
     }
 
     // ========================================================================
-    // RN-07: Same health region, same bed type, Normal status only, sorted by distance asc, max 3
+    // RN-07: Eligibility precedes ranking by observed flow, distance and projected pressure
     // ========================================================================
 
     [Fact]
-    public void SelectReceivers_FiltersByRegionBedTypeNormalStatus_SortsByDistance_AndLimitsToThree_PerRn07()
+    public void SelectReceivers_RanksEligibleDestinationsByFlow_AndExplainsMissingHistory()
     {
-        BedOccupancyIndicatorDto Indicator(string bedType, int occ, int tot, string status) =>
-            new(bedType, Math.Round(occ * 100.0 / tot, 1), tot, occ, tot - occ, status, "CNES + SIH/SUS", false);
+        ReceiverCandidate Candidate(string id, double distance, int flow, int projectedBeds = 26,
+            int capacity = 40, bool hasHistory = true, string region = "42008", string bedType = BedTypes.AdultIcu) =>
+            new(id, id, id, region, null, null, distance, flow,
+                OccupancyCalculator.BuildIndicator(bedType, 10, 40),
+                ProjectForFebruary(projectedBeds, capacity), hasHistory);
 
+        var near = Candidate("420670", 15, 10);
+        var far = Candidate("420900", 45, 50);
+        var withoutHistory = Candidate("429002", 5, 0, hasHistory: false);
         var candidates = new[]
         {
-            // Origin itself (must be excluded)
-            new ReceiverCandidate("420360", "420360", "Campos Novos", "42008", "2379767", "Hospital Athanazio", 0.0, 221, Indicator(BedTypes.AdultIcu, 9, 10, OccupancyStatuses.Critical)),
-            // Different health region (42009 -> must be excluded even though close & Normal)
-            new ReceiverCandidate("421930", "421930", "Videira", "42009", "2302500", "Hospital Divino Salvador", 20.0, 40, Indicator(BedTypes.AdultIcu, 10, 20, OccupancyStatuses.Normal)),
-            // Different bed type (clinico -> must be excluded)
-            new ReceiverCandidate("420390", "420390", "Capinzal", "42008", "2558000", "Hospital Nossa Senhora", 15.0, 12, Indicator(BedTypes.Clinical, 10, 20, OccupancyStatuses.Normal)),
-            // Attention status (80% -> must be excluded; RN-07 requires Normal)
-            new ReceiverCandidate("420670", "420670", "Herval d'Oeste", "42008", "2558111", "Hospital Herval", 25.0, 30, Indicator(BedTypes.AdultIcu, 8, 10, OccupancyStatuses.Attention)),
-            // Valid #4 (farthest)
-            new ReceiverCandidate("429004", "429004", "Município D", "42008", "9000004", "Hospital D", 88.4, 5, Indicator(BedTypes.AdultIcu, 6, 10, OccupancyStatuses.Normal)),
-            // Valid #2
-            new ReceiverCandidate("429002", "429002", "Município B", "42008", "9000002", "Hospital B", 49.2, 18, Indicator(BedTypes.AdultIcu, 12, 20, OccupancyStatuses.Normal)),
-            // Valid #1 (closest — Joaçaba)
-            new ReceiverCandidate("420900", "420900", "Joaçaba", "42008", "2560771", "HUST", 37.5, 50, Indicator(BedTypes.AdultIcu, 26, 40, OccupancyStatuses.Normal)),
-            // Valid #3
-            new ReceiverCandidate("429003", "429003", "Município C", "42008", "9000003", "Hospital C", 61.0, 11, Indicator(BedTypes.AdultIcu, 14, 20, OccupancyStatuses.Normal)),
+            near, far, withoutHistory,
+            Candidate("429003", 40, 0),
+            Candidate("420360", 0, 999),
+            Candidate("421930", 2, 999, region: "42009"),
+            Candidate("420390", 2, 999, bedType: BedTypes.Clinical),
+            Candidate("429004", 2, 999, projectedBeds: 34),
+            Candidate("429005", 2, 999, projectedBeds: 1, capacity: 2),
+            Candidate("429006", 2, 999) with { ProjectedDemand = null }
         };
 
         var receivers = OccupancyCalculator.SelectReceivers("420360", "42008", BedTypes.AdultIcu, candidates);
 
-        Assert.Equal(3, receivers.Count);
-        Assert.Equal("420900", receivers[0].MunicipalityId);
-        Assert.Equal(37.5, receivers[0].DistanceKm);
-        Assert.Equal(7, receivers[0].SafeReceptionCapacity); // 26+7=33/40=82.5% (<85%), 34/40=85% (blocked)
+        Assert.Equal(new[] { "420900", "420670", "429002" }, receivers.Select(r => r.MunicipalityId));
+        Assert.Equal(7, receivers[0].SafeReceptionCapacity);
+        Assert.Equal(50, receivers[0].HistoricalMonthlyFlow);
+        Assert.True(receivers[0].HasFlowHistory);
+        Assert.False(receivers[2].HasFlowHistory);
+        Assert.Contains("Sem histórico de fluxo", receivers[2].RankingReason);
 
-        Assert.Equal("429002", receivers[1].MunicipalityId);
-        Assert.Equal(49.2, receivers[1].DistanceKm);
+        candidates[0] = near with { HistoricalMonthlyFlow = 60 };
+        var reordered = OccupancyCalculator.SelectReceivers("420360", "42008", BedTypes.AdultIcu, candidates);
+        Assert.Equal(new[] { "420670", "420900", "429002" }, reordered.Select(r => r.MunicipalityId));
+    }
 
-        Assert.Equal("429003", receivers[2].MunicipalityId);
-        Assert.Equal(61.0, receivers[2].DistanceKm);
+    [Theory]
+    [InlineData(2, true, 70.0)]
+    [InlineData(8, false, 85.0)]
+    [InlineData(9, false, 87.5)]
+    public void EvaluateProjectedTransfer_UsesTheMonthlyWindowAndKeepsTheDestinationStrictlyBelow85(
+        int quantity, bool feasible, double destinationAfter)
+    {
+        var origin = ProjectForFebruary(9, 10);
+        var destination = ProjectForFebruary(26, 40);
+
+        var evaluation = OccupancyCalculator.EvaluateProjectedTransfer(origin, destination, quantity);
+        var window = Assert.IsType<TransferWindowDto>(evaluation.Window);
+
+        Assert.Equal(new DateOnly(2027, 2, 1), window.OriginBefore.WindowStart);
+        Assert.Equal(new DateOnly(2027, 2, 28), window.OriginBefore.WindowEnd);
+        Assert.Equal(28L * quantity, window.TransferredBedDays);
+        Assert.Equal(window.OriginBefore.DemandBedDays + window.DestinationBefore.DemandBedDays,
+            window.OriginAfter.DemandBedDays + window.DestinationAfter.DemandBedDays);
+        Assert.Equal(origin.CapacityBedDays, window.OriginAfter.CapacityBedDays);
+        Assert.Equal(destination.CapacityBedDays, window.DestinationAfter.CapacityBedDays);
+        Assert.Equal(destinationAfter, window.DestinationAfter.PressurePercent);
+        Assert.True(window.OriginLeavesCritical);
+        Assert.Equal(feasible, window.DestinationBelowLimit);
+        Assert.Equal(feasible, evaluation.Feasible);
+    }
+
+    [Fact]
+    public void EvaluateProjectedTransfer_RequiresTwoCompatibleProjectionsAndSufficientOriginDemand()
+    {
+        var origin = ProjectForFebruary(9, 10);
+        var destination = ProjectForFebruary(26, 40);
+
+        Assert.Null(OccupancyCalculator.EvaluateProjectedTransfer(origin, null, 2).Window);
+        Assert.Null(OccupancyCalculator.EvaluateProjectedTransfer(origin, destination, 10).Window);
+        Assert.Null(OccupancyCalculator.EvaluateProjectedTransfer(
+            origin, destination with { WindowStart = destination.WindowStart.AddDays(1) }, 2).Window);
+    }
+
+    [Fact]
+    public void EvaluateProjectedTransfer_RejectsASecondTransferThatConsumesPreviouslyApprovedHeadroom()
+    {
+        var origin = ProjectForFebruary(9, 10);
+        var destination = ProjectForFebruary(26, 40);
+        var first = OccupancyCalculator.EvaluateProjectedTransfer(origin, destination, 4);
+        Assert.True(first.Feasible);
+
+        var updatedOrigin = OccupancyCalculator.ApplyProjectedBedAdjustment(origin, -4);
+        var updatedDestination = OccupancyCalculator.ApplyProjectedBedAdjustment(destination, 4);
+        var second = OccupancyCalculator.EvaluateProjectedTransfer(updatedOrigin, updatedDestination, 4);
+
+        Assert.Equal(75.0, updatedDestination.PressurePercent);
+        Assert.False(second.Feasible);
+        Assert.Equal(85.0, second.Window!.DestinationAfter.PressurePercent);
+    }
+
+    private static BedDayForecastDto ProjectForFebruary(int dailyDemand, int capacity)
+    {
+        var reference = new DateOnly(2027, 1, 1);
+        return OccupancyCalculator.ForecastNextMonth(reference, [new(reference, capacity, dailyDemand * 31)])!;
     }
 
     // ========================================================================

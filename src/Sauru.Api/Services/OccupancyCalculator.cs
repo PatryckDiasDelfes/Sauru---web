@@ -11,6 +11,8 @@ public sealed record Forecast7dResult(
     BedOccupancyIndicatorDto ForecastIndicator,
     DateTime CalculatedAt);
 
+public sealed record MonthlyBedDayObservation(DateOnly Month, int ReferenceBeds, double EstimatedBedDays);
+
 public sealed record ReceiverCandidate(
     string MunicipalityId,
     string IbgeCode,
@@ -19,8 +21,12 @@ public sealed record ReceiverCandidate(
     string? HospitalCnes,
     string? HospitalName,
     double DistanceKm,
-    int HistoricalMonthlyFlow,
-    BedOccupancyIndicatorDto CurrentIndicator);
+    double HistoricalMonthlyFlow,
+    BedOccupancyIndicatorDto CurrentIndicator,
+    BedDayForecastDto? ProjectedDemand,
+    bool HasFlowHistory);
+
+public sealed record ProjectedTransferEvaluation(bool Feasible, string? BlockReason, TransferWindowDto? Window);
 
 public sealed record TransferEvaluation(
     bool Feasible,
@@ -35,6 +41,7 @@ public static partial class OccupancyCalculator
     public const double AttentionThreshold = 75.0;
     public const double CriticalThreshold = 85.0;
     public const int MaxSuggestedReceivers = 3;
+    internal const int SeasonalHistoryYears = 3;
 
     // RN-02: CNES bed codes for Adult ICU and Clinical beds
     public static readonly string[] AdultIcuBedTypeCodes = ["51", "61", "74", "75", "76", "85", "86"];
@@ -68,13 +75,130 @@ public static partial class OccupancyCalculator
         return candidate;
     }
 
-    public static int GetDaysInReferenceMonth(string referenceMonth)
+    internal static DateOnly GetReferenceMonthStart(string referenceMonth)
     {
         var normalized = NormalizeReferenceMonth(referenceMonth);
         var year = int.Parse(normalized[..4], CultureInfo.InvariantCulture);
         var month = int.Parse(normalized[5..7], CultureInfo.InvariantCulture);
-        return DateTime.DaysInMonth(year, month);
+        return new DateOnly(year, month, 1);
     }
+
+    public static int GetDaysInReferenceMonth(string referenceMonth)
+    {
+        var month = GetReferenceMonthStart(referenceMonth);
+        return DateTime.DaysInMonth(month.Year, month.Month);
+    }
+
+    public static double EstimateBedDays(
+        string bedType, long patientDays, long icuDays, int selectedBeds, int familyBeds)
+    {
+        if (selectedBeds <= 0) return 0;
+
+        var recordedDays = bedType == BedTypes.AdultIcu
+            ? Math.Max(0L, icuDays)
+            : Math.Max(0L, patientDays - Math.Max(0L, icuDays));
+        return recordedDays * (selectedBeds / (double)Math.Max(selectedBeds, familyBeds));
+    }
+
+    public static BedDayForecastDto? ForecastNextMonth(
+        DateOnly referenceMonth,
+        IReadOnlyList<MonthlyBedDayObservation> history)
+    {
+        var byMonth = history
+            .Where(o => o.Month <= referenceMonth && o.ReferenceBeds > 0)
+            .ToDictionary(o => o.Month, o => (
+                Beds: o.ReferenceBeds,
+                DailyDemand: o.EstimatedBedDays / DateTime.DaysInMonth(o.Month.Year, o.Month.Month)));
+        if (!byMonth.TryGetValue(referenceMonth, out var baseline)) return null;
+
+        var windowStart = referenceMonth.AddMonths(1);
+        var windowDays = DateTime.DaysInMonth(windowStart.Year, windowStart.Month);
+        var seasonal = byMonth
+            .Where(o => o.Key.Month == windowStart.Month && o.Key.Year >= windowStart.Year - SeasonalHistoryYears)
+            .Select(o => o.Value.DailyDemand)
+            .ToArray();
+        var recent = byMonth.Keys.Where(month => month >= referenceMonth.AddMonths(-2)).ToArray();
+        var dailyDemand = seasonal.Length == 0
+            ? recent.Average(month => byMonth[month].DailyDemand)
+            : seasonal.Average();
+
+        if (seasonal.Length > 0)
+        {
+            // Compare each recent month with the same month a year earlier to avoid mixing seasons.
+            var comparable = recent.Where(month => month.Year > 1 && byMonth.ContainsKey(month.AddYears(-1))).ToArray();
+            var previousYear = comparable.Sum(month => byMonth[month.AddYears(-1)].DailyDemand);
+            if (previousYear > 0)
+            {
+                var currentYear = comparable.Sum(month => byMonth[month].DailyDemand);
+                dailyDemand *= Math.Clamp(currentYear / previousYear, 0.70, 1.40);
+            }
+        }
+
+        var demand = (long)Math.Round(dailyDemand * windowDays, MidpointRounding.AwayFromZero);
+        return BuildBedDayForecast(
+            windowStart, new DateOnly(windowStart.Year, windowStart.Month, windowDays),
+            referenceMonth.ToString("yyyy-MM", CultureInfo.InvariantCulture), baseline.Beds, demand, seasonal.Length);
+    }
+
+    private static BedDayForecastDto BuildBedDayForecast(
+        DateOnly windowStart, DateOnly windowEnd, string capacityReferenceMonth,
+        int referenceBeds, long demand, int seasonalMonths)
+    {
+        var capacity = (long)referenceBeds * (windowEnd.DayNumber - windowStart.DayNumber + 1);
+        var pressure = 100.0 * demand / capacity;
+        return new BedDayForecastDto(
+            windowStart, windowEnd, "mensal", capacityReferenceMonth, referenceBeds, demand, capacity,
+            Math.Max(0L, capacity - demand), Math.Max(0L, demand - capacity), pressure,
+            ClassifyStatus(pressure), seasonalMonths);
+    }
+
+    public static int GetWindowDays(BedDayForecastDto projection) =>
+        projection.WindowEnd.DayNumber - projection.WindowStart.DayNumber + 1;
+
+    public static BedDayForecastDto ApplyProjectedBedAdjustment(BedDayForecastDto projection, long bedCount)
+    {
+        if (bedCount == 0) return projection;
+
+        var demand = Math.Max(0L, projection.DemandBedDays + bedCount * GetWindowDays(projection));
+        return BuildBedDayForecast(
+            projection.WindowStart, projection.WindowEnd, projection.CapacityReferenceMonth,
+            projection.ReferenceBeds, demand, projection.SeasonalMonths);
+    }
+
+    public static ProjectedTransferEvaluation EvaluateProjectedTransfer(
+        BedDayForecastDto? origin, BedDayForecastDto? destination, int bedCount)
+    {
+        if (bedCount <= 0)
+            return new(false, "A quantidade de leitos a remanejar deve ser maior que zero.", null);
+
+        if (origin is null || destination is null || origin.WindowStart != destination.WindowStart
+            || origin.WindowEnd != destination.WindowEnd)
+        {
+            return new(false, "Faltam projeções de demanda e capacidade da origem e do destino na mesma janela mensal.", null);
+        }
+
+        var transferredDays = (long)bedCount * GetWindowDays(origin);
+        if (transferredDays > origin.DemandBedDays)
+            return new(false, "O remanejamento solicitado supera a demanda projetada da origem na janela.", null);
+
+        var originAfter = ApplyProjectedBedAdjustment(origin, -bedCount);
+        var destinationAfter = ApplyProjectedBedAdjustment(destination, bedCount);
+        var destinationBelowLimit = destinationAfter.DemandBedDays <= MaxSafeProjectedDemand(destinationAfter);
+        var window = new TransferWindowDto(
+            transferredDays, origin, originAfter, destination, destinationAfter,
+            origin.Status == OccupancyStatuses.Critical && originAfter.Status != OccupancyStatuses.Critical,
+            destinationBelowLimit);
+
+        return destinationBelowLimit
+            ? new(true, null, window)
+            : new(false, "O destino atingiria ou ultrapassaria 85% da capacidade na janela projetada (RN-08).", window);
+    }
+
+    private static long MaxSafeProjectedDemand(BedDayForecastDto projection) =>
+        ((long)CriticalThreshold * projection.CapacityBedDays - 1) / 100;
+
+    public static int CalculateSafeReceptionCapacity(BedDayForecastDto projection) =>
+        (int)Math.Max(0L, (MaxSafeProjectedDemand(projection) - projection.DemandBedDays) / GetWindowDays(projection));
 
     public static double CalculateRate(int occupiedBeds, int totalBeds)
     {
@@ -91,11 +215,13 @@ public static partial class OccupancyCalculator
         int occupiedBeds,
         int totalBeds,
         string source = "CNES + SIH/SUS",
-        bool simulated = false)
+        bool simulated = false,
+        bool hasOccupancyData = true)
     {
         var safeTotal = Math.Max(0, totalBeds);
-        var clampedOccupied = Math.Clamp(occupiedBeds, 0, safeTotal);
-        var available = safeTotal - clampedOccupied;
+        var hasData = hasOccupancyData && safeTotal > 0;
+        var clampedOccupied = hasData ? Math.Clamp(occupiedBeds, 0, safeTotal) : 0;
+        var available = hasData ? safeTotal - clampedOccupied : 0;
         var occupancyRate = CalculateRate(clampedOccupied, safeTotal);
 
         return new BedOccupancyIndicatorDto(
@@ -104,9 +230,10 @@ public static partial class OccupancyCalculator
             TotalBeds: safeTotal,
             OccupiedBeds: clampedOccupied,
             AvailableBeds: available,
-            Status: ClassifyStatus(occupancyRate),
+            Status: hasData ? ClassifyStatus(occupancyRate) : OccupancyStatuses.NoData,
             Source: source,
-            Simulated: simulated);
+            Simulated: simulated,
+            HasOccupancyData: hasData);
     }
 
     public static string ClassifyStatus(double occupancyRate)
@@ -130,7 +257,8 @@ public static partial class OccupancyCalculator
         int daysInMonth,
         DateTime calculatedAt,
         string source = "SIH/SUS + CNES",
-        bool simulated = true)
+        bool simulated = true,
+        bool hasOccupancyData = true)
     {
         var safeDays = daysInMonth > 0 ? daysInMonth : 30;
         var effectiveTrendRatio = recentTrendRatio > 0.0 ? recentTrendRatio : 1.0;
@@ -155,7 +283,8 @@ public static partial class OccupancyCalculator
             occupiedBeds: projectedOccupied,
             totalBeds: totalBeds,
             source: source,
-            simulated: simulated);
+            simulated: simulated,
+            hasOccupancyData: hasOccupancyData);
 
         return new Forecast7dResult(
             ForecastAdmissions7d: forecastAdmissions7d,
@@ -167,7 +296,8 @@ public static partial class OccupancyCalculator
     public static bool ShouldTriggerAlert(
         BedOccupancyIndicatorDto current,
         BedOccupancyIndicatorDto forecast7d) =>
-        current.OccupancyRate > CriticalThreshold || forecast7d.OccupancyRate > CriticalThreshold;
+        (current.HasOccupancyData && current.OccupancyRate > CriticalThreshold)
+        || (forecast7d.HasOccupancyData && forecast7d.OccupancyRate > CriticalThreshold);
 
     public static IReadOnlyList<ReceiverMunicipalityDto> SelectReceivers(
         string originMunicipalityId,
@@ -180,19 +310,16 @@ public static partial class OccupancyCalculator
                 !string.Equals(c.MunicipalityId, originMunicipalityId, StringComparison.OrdinalIgnoreCase)
                 && string.Equals(c.HealthRegionId, originHealthRegionId, StringComparison.OrdinalIgnoreCase)
                 && string.Equals(c.CurrentIndicator.BedType, bedType, StringComparison.OrdinalIgnoreCase)
-                && c.CurrentIndicator.TotalBeds > 0
-                && string.Equals(c.CurrentIndicator.Status, OccupancyStatuses.Normal, StringComparison.Ordinal)
-                && c.CurrentIndicator.OccupancyRate < AttentionThreshold)
+                && c.ProjectedDemand?.Status == OccupancyStatuses.Normal)
             .Select(c => new
             {
                 Candidate = c,
-                SafeCapacity = CalculateSafeReceptionCapacity(
-                    c.CurrentIndicator.OccupiedBeds,
-                    c.CurrentIndicator.TotalBeds)
+                SafeCapacity = CalculateSafeReceptionCapacity(c.ProjectedDemand!)
             })
             .Where(x => x.SafeCapacity > 0)
-            .OrderBy(x => x.Candidate.DistanceKm)
-            .ThenBy(x => x.Candidate.CurrentIndicator.OccupancyRate)
+            .OrderByDescending(x => x.Candidate.HasFlowHistory ? x.Candidate.HistoricalMonthlyFlow : 0)
+            .ThenBy(x => x.Candidate.DistanceKm)
+            .ThenBy(x => x.Candidate.ProjectedDemand!.PressurePercent)
             .ThenBy(x => x.Candidate.MunicipalityName, StringComparer.OrdinalIgnoreCase)
             .Take(MaxSuggestedReceivers)
             .Select(x => new ReceiverMunicipalityDto(
@@ -202,11 +329,19 @@ public static partial class OccupancyCalculator
                 HospitalCnes: x.Candidate.HospitalCnes,
                 HospitalName: x.Candidate.HospitalName,
                 DistanceKm: Math.Round(x.Candidate.DistanceKm, 1, MidpointRounding.AwayFromZero),
-                HistoricalMonthlyFlow: Math.Max(0, x.Candidate.HistoricalMonthlyFlow),
+                HistoricalMonthlyFlow: (int)Math.Round(
+                    Math.Max(0, x.Candidate.HistoricalMonthlyFlow), MidpointRounding.AwayFromZero),
                 CurrentIndicator: x.Candidate.CurrentIndicator,
                 SafeReceptionCapacity: x.SafeCapacity,
                 Source: "CNES + SIH/SUS + IBGE",
-                Simulated: x.Candidate.CurrentIndicator.Simulated))
+                Simulated: true,
+                ProjectedDemand: x.Candidate.ProjectedDemand,
+                HasFlowHistory: x.Candidate.HasFlowHistory,
+                RankingReason: x.Candidate.HasFlowHistory
+                    ? string.Format(CultureInfo.GetCultureInfo("pt-BR"),
+                        "Média observada de {0:0.##} internações por mês da origem para o destino nas três competências consultadas. A ordem usa distância e pressão projetada nos empates.",
+                        x.Candidate.HistoricalMonthlyFlow)
+                    : "Sem histórico de fluxo da origem para o destino nas três competências consultadas. A posição usa a distância e a pressão projetada."))
             .ToList();
     }
 
@@ -237,8 +372,8 @@ public static partial class OccupancyCalculator
     {
         if (bedCount <= 0)
         {
-            var originSame = BuildIndicator(originCurrent.BedType, originCurrent.OccupiedBeds, originCurrent.TotalBeds, source, simulated: true);
-            var destSame = BuildIndicator(destinationCurrent.BedType, destinationCurrent.OccupiedBeds, destinationCurrent.TotalBeds, source, simulated: true);
+            var originSame = originCurrent with { Source = source, Simulated = true };
+            var destSame = destinationCurrent with { Source = source, Simulated = true };
             return new TransferEvaluation(
                 Feasible: false,
                 BlockReason: "A quantidade de leitos a transferir deve ser maior que zero.",
@@ -250,8 +385,8 @@ public static partial class OccupancyCalculator
 
         if (!string.Equals(originCurrent.BedType, destinationCurrent.BedType, StringComparison.OrdinalIgnoreCase))
         {
-            var originSame = BuildIndicator(originCurrent.BedType, originCurrent.OccupiedBeds, originCurrent.TotalBeds, source, simulated: true);
-            var destSame = BuildIndicator(destinationCurrent.BedType, destinationCurrent.OccupiedBeds, destinationCurrent.TotalBeds, source, simulated: true);
+            var originSame = originCurrent with { Source = source, Simulated = true };
+            var destSame = destinationCurrent with { Source = source, Simulated = true };
             return new TransferEvaluation(
                 Feasible: false,
                 BlockReason: "Origem e destino devem possuir o mesmo tipo de leito para o remanejamento.",
@@ -259,6 +394,18 @@ public static partial class OccupancyCalculator
                 OriginAfter: originSame,
                 DestinationBefore: destinationCurrent,
                 DestinationAfter: destSame);
+        }
+
+        if ((originCurrent.TotalBeds > 0 && !originCurrent.HasOccupancyData)
+            || (destinationCurrent.TotalBeds > 0 && !destinationCurrent.HasOccupancyData))
+        {
+            return new TransferEvaluation(
+                Feasible: false,
+                BlockReason: "Faltam dados de ocupação da origem ou do destino nesta competência.",
+                OriginBefore: originCurrent,
+                OriginAfter: originCurrent with { Source = source, Simulated = true },
+                DestinationBefore: destinationCurrent,
+                DestinationAfter: destinationCurrent with { Source = source, Simulated = true });
         }
 
         var rawOriginAfter = originCurrent.OccupiedBeds - bedCount;
