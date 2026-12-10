@@ -11,6 +11,7 @@ import {
   type HospitalRegistration,
 } from "../application/healthNetwork/healthNetworkRules";
 import { planningDemoHospitals, type PlanningDemoHospital } from "../data/healthNetwork/planningDemoData";
+import type { PlanningIntent } from "../application/healthNetwork/prototypeInsights";
 import { buildPlanningReportCsv, calculateAutomaticTransferQuantity, validatePlanningInputs } from "../application/healthNetwork/planningPresentation";
 import {
   getAdmissionsSeries,
@@ -230,6 +231,16 @@ export function Desafio11ForecastPage({ selectedCode, selectCity }: { selectedCo
   return <>
     <SectionHeading eyebrow="INTELIGÊNCIA PREDITIVA" title="Previsão de 7 dias" description="A previsão municipal seguirá a média dos mesmos sete dias nos anos anteriores, ajustada pela tendência recente." action={<select value={city.code} onChange={(event) => selectCity(event.target.value)}>{[...cities].sort((a,b)=>a.name.localeCompare(b.name,"pt-BR")).map((item)=><option key={item.code} value={item.code}>{item.name}</option>)}</select>} />
     <Note><strong>Previsão de sete dias ainda indisponível.</strong> A base atual contém competências mensais, não a série diária de pelo menos dois anos exigida pela RN-05. O motor não gera estimativas substitutas nem reaproveita os dados mensais como se fossem diários.</Note>
+    <section className="forecast-readiness-panel">
+      <div className="forecast-readiness-heading"><div><span className="forecast-readiness-icon"><Icon name="info" /></span><div><h2>Por que a previsão ainda não está disponível?</h2><p>O sistema mantém a indisponibilidade explícita em vez de produzir uma estimativa sem base temporal adequada.</p></div></div><span className="forecast-readiness-status">Dados insuficientes</span></div>
+      <div className="forecast-readiness-grid">
+        <article><small>GRANULARIDADE ATUAL</small><b>Mensal</b><span>Competências observadas na série municipal.</span></article>
+        <article><small>GRANULARIDADE NECESSÁRIA</small><b>Diária</b><span>Histórico diário comparável para o horizonte de sete dias.</span></article>
+        <article><small>HISTÓRICO MÍNIMO</small><b>2 anos</b><span>Janelas equivalentes e dados recentes para calcular tendência.</span></article>
+      </div>
+      <div className="forecast-method-steps"><b>Metodologia prevista quando houver cobertura adequada</b><ol><li>Selecionar os mesmos sete dias em pelo menos dois anos anteriores.</li><li>Calcular a média histórica desses períodos comparáveis.</li><li>Ajustar a média pela razão entre as internações dos últimos 28 dias e dos 28 dias anteriores.</li><li>Exibir o resultado com data de cálculo, cobertura e limitações.</li></ol></div>
+      <p className="forecast-methodology">A série mensal abaixo é descritiva e não é convertida em uma previsão diária. Valores ausentes permanecem como lacunas, não como zero.</p>
+    </section>
     <section className="metric-grid"><Metric label="Município" value={city.name} note={city.code} /><Metric label="Competências com registro" value={`${valid.length}/12`} note="Jul/2025 a jun/2026" /><Metric label="Total no período" value={formatNumber(cityTotalAdmissions(city))} note="Internações observadas" /><Metric label="Última competência" value={cityLatestAdmissions(city) === null ? "Sem registro" : formatNumber(cityLatestAdmissions(city)!)} note={latestMonth} /></section>
     <article className="panel forecast-panel"><div className="panel-head"><div><h2>Internações mensais · {city.name}</h2><p>SIH/SUS · série observada</p></div></div><svg viewBox="0 0 720 280" style={{ width: "100%", padding: 20 }}><line x1="35" y1="220" x2="690" y2="220" stroke="#ddd" />{series.map((point,index)=>{const x=40+index*58;const y=point.value===null?220:220-(point.value/maximum)*175;return <g key={point.month}><rect x={x-12} y={y} width="24" height={point.value===null?0:220-y} rx="3" fill={point.value===null?"#ddd":"#315845"} /><text x={x} y="242" textAnchor="middle" fontSize="10" fill="#777">{point.month.slice(5)}</text>{point.value!==null&&<text x={x} y={y-7} textAnchor="middle" fontSize="9" fill="#555">{point.value}</text>}</g>})}</svg><div className="chart-footer"><span>{period.firstMonth} — {period.lastMonth}</span><span>{valid.length} competências preenchidas</span></div></article>
   </>;
@@ -361,11 +372,12 @@ function PlanningVisualReport({ allocations, sourceOccupied, sourceTotal, distri
 
 const PLANNING_HISTORY_KEY = "sauru.planning.simulation-history.v1";
 
-export function Desafio11PlanningPage() {
-  const [bedType, setBedType] = useState<BedType>("clinical");
+export function Desafio11PlanningPage({ initialIntent = null, onClearIntent }: { initialIntent?: PlanningIntent | null; onClearIntent?: () => void }) {
+  const [bedType, setBedType] = useState<BedType>(initialIntent?.bedType ?? "clinical");
   const [incomingBeds, setIncomingBeds] = useState(20);
-  const [planningMode, setPlanningMode] = useState<"manual" | "assisted">("manual");
-  const [planningGoal, setPlanningGoal] = useState<"below_85" | "at_75">("below_85");
+  const [planningMode, setPlanningMode] = useState<"manual" | "assisted">(initialIntent ? "assisted" : "manual");
+  const [planningGoal, setPlanningGoal] = useState<"below_85" | "at_75">(initialIntent?.goal ?? "below_85");
+  const [scenarioPreset, setScenarioPreset] = useState<"baseline" | "pressure" | "limited">("baseline");
   const [sourceOccupied, setSourceOccupied] = useState(90);
   const [candidateOccupancies, setCandidateOccupancies] = useState([50, 70, 65]);
   const [distribution, setDistribution] = useState<ReturnType<typeof distributePatientsAcrossHospitals> | null>(null);
@@ -379,6 +391,31 @@ export function Desafio11PlanningPage() {
   useEffect(() => {
     try { localStorage.setItem(PLANNING_HISTORY_KEY, JSON.stringify(history)); } catch { /* Storage may be unavailable. */ }
   }, [history]);
+
+  useEffect(() => {
+    if (!initialIntent) return;
+    setBedType(initialIntent.bedType);
+    setPlanningMode("assisted");
+    setPlanningGoal(initialIntent.goal);
+    setDistribution(null);
+    setError("");
+    setPlanningNotice("");
+  }, [initialIntent]);
+
+  const applyScenarioPreset = (preset: "baseline" | "pressure" | "limited", selectedBedType: BedType = bedType) => {
+    const values = {
+      baseline: { clinical: { source: 90, candidates: [50, 70, 65], incoming: 20 }, adult_icu: { source: 18, candidates: [8, 14, 13], incoming: 10 } },
+      pressure: { clinical: { source: 96, candidates: [78, 80, 82], incoming: 20 }, adult_icu: { source: 19, candidates: [15, 16, 17], incoming: 5 } },
+      limited: { clinical: { source: 92, candidates: [80, 78, 76], incoming: 20 }, adult_icu: { source: 18, candidates: [16, 15, 15], incoming: 10 } },
+    }[preset][selectedBedType];
+    setScenarioPreset(preset);
+    setSourceOccupied(values.source);
+    setCandidateOccupancies(values.candidates);
+    setIncomingBeds(values.incoming);
+    setDistribution(null);
+    setError("");
+    setPlanningNotice("");
+  };
 
   const source = planningDemoHospitals[0];
   const totalBeds = source.hospital.beds[bedType];
@@ -452,8 +489,8 @@ export function Desafio11PlanningPage() {
   };
 
   const resetSimulation = () => {
-    setPlanningMode("manual"); setPlanningGoal("below_85"); setPlanningNotice("");
-    setBedType("clinical"); setSourceOccupied(90); setCandidateOccupancies([50, 70, 65]); setIncomingBeds(20); setDistribution(null); setError("");
+    setPlanningMode("manual"); setPlanningGoal("below_85"); setScenarioPreset("baseline"); setPlanningNotice("");
+    setBedType("clinical"); setSourceOccupied(90); setCandidateOccupancies([50, 70, 65]); setIncomingBeds(20); setDistribution(null); setError(""); onClearIntent?.();
   };
 
   const exportCsv = () => {
@@ -476,6 +513,7 @@ export function Desafio11PlanningPage() {
     <style>{ "@media print { .sidebar, header, .mobile-menu, button { display: none !important; } .app-shell > main { margin: 0 !important; width: 100% !important; } .page-content { padding: 0 !important; } .panel { break-inside: avoid; box-shadow: none !important; } body { background: #fff !important; } }" }</style>
     <SectionHeading eyebrow="PLANEJAMENTO DA REDE" title="Realocação de leitos" description="Planeje cenários de transferência, distribua pacientes entre hospitais elegíveis e compare o impacto na capacidade da rede." action={<div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}><button className="outline-btn" onClick={() => window.print()}>Imprimir / PDF</button><button className="outline-btn" onClick={resetSimulation}>Restaurar</button></div>} />
     <Note><strong>Modo demonstrativo.</strong> Hospitais, CNES, capacidades, ocupações e coordenadas são fictícios. O histórico fica salvo somente neste navegador. Nenhuma simulação consulta disponibilidade real, substitui regulação ou autoriza transferências.</Note>
+    {initialIntent && <div className="planning-intent-banner"><Icon name="activity" /><div><b>Pedido recebido do assistente</b><p>{initialIntent.interpretation}</p><small>Confiança da interpretação: {initialIntent.confidence === "high" ? "alta" : initialIntent.confidence === "medium" ? "média" : "baixa"}. Revise os parâmetros e os hospitais antes de calcular.</small></div></div>}
 
     <section className="metric-grid">
       <Metric label="Hospitais no cenário" value="4" note="1 origem e 3 candidatos" />
@@ -485,6 +523,7 @@ export function Desafio11PlanningPage() {
     </section>
 
     <section className="panel" style={{ padding: 22, marginBottom: 20 }}>
+      <div className="planning-preset-row"><label className="select-wrap"><span>Perfil demonstrativo</span><select value={scenarioPreset} onChange={(event) => applyScenarioPreset(event.target.value as "baseline" | "pressure" | "limited")}><option value="baseline">Cenário-base</option><option value="pressure">Pressão regional</option><option value="limited">Capacidade limitada</option></select></label><p>Os perfis alteram apenas as ocupações fictícias. Todos os valores continuam editáveis.</p></div>
       <div className="panel-head"><div><h2>Configurar cenário de transferência</h2><p>Os resultados e indicadores são recalculados conforme os parâmetros escolhidos.</p></div><span className="eyebrow">SIMULAÇÃO</span></div>
       <div className="planning-mode-switch" role="group" aria-label="Modo de planejamento">
         <button type="button" className={planningMode === "manual" ? "active" : ""} aria-pressed={planningMode === "manual"} onClick={() => { setPlanningMode("manual"); setDistribution(null); setError(""); setPlanningNotice(""); }}>
@@ -501,7 +540,7 @@ export function Desafio11PlanningPage() {
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: 14, marginTop: 18 }}>
         <label style={{ display: "grid", gap: 9, padding: 16, border: "1px solid #e4e8e2", borderRadius: 14, background: "#fbfcfa" }}>
           <span style={{ color: "#58645c", fontSize: 12, fontWeight: 700, textTransform: "uppercase" }}>Tipo de leito</span>
-          <select value={bedType} onChange={(event) => { const next = event.target.value as BedType; setBedType(next); setSourceOccupied(next === "clinical" ? 90 : 18); setCandidateOccupancies(next === "clinical" ? [50, 70, 65] : [8, 14, 13]); setIncomingBeds(next === "clinical" ? 20 : 10); setDistribution(null); setError(""); }} style={{ width: "100%", minHeight: 44, border: "1px solid #d9dfd8", borderRadius: 9, padding: "0 12px", background: "#fff", color: "#203d30", fontWeight: 600 }}><option value="clinical">Leitos clínicos</option><option value="adult_icu">UTI adulto</option></select>
+          <select value={bedType} onChange={(event) => { const next = event.target.value as BedType; setBedType(next); applyScenarioPreset(scenarioPreset, next); }} style={{ width: "100%", minHeight: 44, border: "1px solid #d9dfd8", borderRadius: 9, padding: "0 12px", background: "#fff", color: "#203d30", fontWeight: 600 }}><option value="clinical">Leitos clínicos</option><option value="adult_icu">UTI adulto</option></select>
         </label>
         <div style={{ display: "grid", gap: 9, padding: 16, border: "1px solid #e4e8e2", borderRadius: 14, background: "#fbfcfa" }}>
           <span style={{ color: "#58645c", fontSize: 12, fontWeight: 700, textTransform: "uppercase" }}>Pacientes a transferir</span>
