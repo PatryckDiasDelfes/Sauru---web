@@ -90,7 +90,7 @@ class CapacityChart extends StatelessWidget {
         ]),
       ),
       const SizedBox(height: 6),
-      const Padding(
+      Padding(
         padding: EdgeInsets.only(left: 30),
         child: Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
           for (final m in ['Mai', 'Jun', 'Jul', 'Ago', 'Set', 'Out', 'Nov']) Text(m, style: label),
@@ -105,7 +105,7 @@ class _CapacityPainter extends ViewBoxPainter {
   _CapacityPainter(this.s) : super(const Size(660, 220));
   @override
   void paintBox(Canvas c) {
-    for (final y in [20.0, 70, 120, 170, 220]) { c.drawLine(Offset(0, y), Offset(660, y), stroke(C.line, 1)); }
+    for (final y in [20.0, 70.0, 120.0, 170.0, 220.0]) { c.drawLine(Offset(0, y), Offset(660, y), stroke(C.line, 1)); }
     dashedH(c, 122, 0, 660, stroke(const Color(0xFF8C9991), 1.5));
     c.drawPath(svgPath('M0 185 C60 180,90 166,135 171 S220 151,275 155 S355 132,410 138 S500 114,550 120 S620 105,660 110 L660 142 C610 137,590 148,545 150 S465 166,410 165 S330 183,275 180 S190 199,130 194 S50 207,0 204Z'),
         Paint()..color = C.orange.withValues(alpha: .07));
@@ -145,7 +145,7 @@ class _ForecastPainter extends ViewBoxPainter {
   _ForecastPainter(this.horizon) : super(const Size(900, 330));
   @override
   void paintBox(Canvas c) {
-    for (final y in [35.0, 95, 155, 215, 275]) { c.drawLine(Offset(0, y), Offset(900, y), stroke(C.line, 1)); }
+    for (final y in [35.0, 95.0, 155.0, 215.0, 275.0]) { c.drawLine(Offset(0, y), Offset(900, y), stroke(C.line, 1)); }
     c.drawRect(const Rect.fromLTWH(570, 20, 330, 275), Paint()..color = C.cream);
     c.drawPath(svgPath('M570 145 C630 102,670 75,720 88 S805 58,900 76 L900 207 C820 184,770 198,720 174 S630 188,570 202Z'), Paint()..color = C.orange.withValues(alpha: .1));
     c.drawPath(svgPath('M0 245 C70 230,110 248,170 214 S270 184,330 202 S440 140,505 164 S545 137,570 145'), stroke(C.green, 3));
