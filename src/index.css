@@ -378,3 +378,14 @@ button:disabled {
   .planning-map-frame svg { width: min(100%, 390px); max-height: 68vh; }
   .planning-map-distance { flex-basis: 100%; justify-content: center; }
 }
+
+.planning-assistant-rules {
+  display: grid;
+  gap: 5px;
+  margin: 11px 0 0;
+  padding-left: 17px;
+  color: #6f796f;
+  font-size: 10px;
+  line-height: 1.5;
+}
+.planning-assistant-rules li::marker { color: #d95100; }
