@@ -18,7 +18,7 @@ Os números de internação e de ocupação não são somados nem interpretados 
 
 O mapa usa a geometria estadual de Santa Catarina e os marcadores das fixtures locais. Os nomes exibidos correspondem a hospitais reais de Blumenau: Hospital Santa Isabel, Hospital Santo Antônio, Hospital Unimed Blumenau e Hospital Misericórdia. O usuário pode alternar entre leitos clínicos e UTI adulto, filtrar por situação, selecionar hospitais no mapa ou na lista e consultar os indicadores do cenário.
 
-Somente os nomes institucionais são referências reais. Identificadores internos, coordenadas, região, capacidades, quantidades de leitos e ocupações são fictícios e servem exclusivamente para demonstrar a interface e as regras do protótipo. Os marcadores não representam a localização real dos estabelecimentos, disponibilidade operacional ou rotas rodoviárias. Os indicadores devem ser interpretados como simulação, não como dados oficiais dos hospitais.
+Somente os nomes institucionais são referências reais. A fixture atual contém quatro registros demonstrativos, todos associados a Blumenau; ela não é uma relação estadual de hospitais e não deve ser apresentada como cobertura completa de Santa Catarina. Identificadores internos, coordenadas, região, capacidades, quantidades de leitos e ocupações são fictícios e servem exclusivamente para demonstrar a interface e as regras do protótipo. Os marcadores não representam a localização real dos estabelecimentos, disponibilidade operacional ou rotas rodoviárias. Os indicadores devem ser interpretados como simulação, não como dados oficiais dos hospitais. A cobertura estadual será habilitada somente após importar, deduplicar e validar os estabelecimentos e leitos da base oficial CNES.
 
 ## Central de alertas
 
