@@ -48,7 +48,7 @@ function App() {
       case "forecasts":
         return <Desafio11ForecastPage selectedCode={selectedCode} selectCity={selectCity} />;
       case "planning":
-        return <Desafio11PlanningPage initialIntent={planningIntent} />;
+        return <Desafio11PlanningPage initialIntent={planningIntent} onClearIntent={() => setPlanningIntent(null)} />;
       case "assistant":
         return <AssistantPage onStartPlanning={(intent) => { setPlanningIntent(intent); setPage("planning"); }} />;
       case "alerts":
