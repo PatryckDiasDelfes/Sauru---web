@@ -55,7 +55,7 @@ function HospitalDetails({ hospital }: { hospital: DemoHospitalSnapshot }) {
       <span><small>OCUPADOS</small><b>{hospital.occupiedBeds}/{hospital.totalBeds}</b></span>
       <span><small>DISPONÍVEIS</small><b>{hospital.availableBeds}</b></span>
     </div>
-    <p>Identificador e localização fictícios para demonstração. Não representam estabelecimento CNES real nem disponibilidade operacional.</p>
+    <p>Nome institucional real usado como referência. Identificador, localização, capacidade e ocupação são simulados; não representam disponibilidade operacional.</p>
   </div>;
 }
 
@@ -73,14 +73,14 @@ export function HospitalNetworkMap({ bedType: initialBedType = "clinical" }: { b
   return <section className="hospital-network-layout">
     <div className="hospital-network-main">
       <div className="hospital-network-controls">
-        <div><h3>Rede hospitalar demonstrativa</h3><p>Filtre por tipo e situação. Pontos próximos são deslocados para leitura; linhas indicam as coordenadas fictícias.</p></div>
+        <div><h3>Rede hospitalar demonstrativa</h3><p>Filtre por tipo e situação. Nomes institucionais reais; coordenadas e indicadores simulados. Pontos próximos são deslocados para leitura.</p></div>
         <div className="hospital-map-filters">
           <label className="select-wrap"><span>Tipo de leito</span><select value={bedType} onChange={(event) => { setBedType(event.target.value as BedType); setSelectedCode(hospitals[0]?.cnesCode ?? ""); }}><option value="clinical">Leitos clínicos</option><option value="adult_icu">UTI adulto</option></select></label>
           <label className="select-wrap"><span>Situação</span><select value={statusFilter} onChange={(event) => setStatusFilter(event.target.value as "all" | OccupancyStatus)}><option value="all">Todas</option><option value="normal">Normal</option><option value="attention">Atenção</option><option value="critical">Crítico</option></select></label>
         </div>
       </div>
       <div className="hospital-network-map-frame">
-        {map ? <svg viewBox="0 0 440 520" role="img" aria-label="Mapa ilustrativo de Santa Catarina com hospitais fictícios">
+        {map ? <svg viewBox="0 0 440 520" role="img" aria-label="Mapa ilustrativo de Santa Catarina com nomes de hospitais reais e dados operacionais simulados">
           <defs><linearGradient id="hospital-state-fill" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stopColor="#edf3ed" /><stop offset="100%" stopColor="#dce8dd" /></linearGradient></defs>
           <path d={map.path} fill="url(#hospital-state-fill)" stroke="#78917e" strokeWidth="2.2" fillRule="evenodd" strokeLinejoin="round" />
           <text x="220" y="22" textAnchor="middle" fill="#53675a" fontSize="10" fontWeight="800" letterSpacing="2">SANTA CATARINA</text>
@@ -105,7 +105,7 @@ export function HospitalNetworkMap({ bedType: initialBedType = "clinical" }: { b
       {visibleHospitals.length ? <div className="hospital-map-list">
         {visibleHospitals.map((hospital) => <button key={hospital.cnesCode} className={hospital.cnesCode === selected?.cnesCode ? "selected" : ""} onClick={() => setSelectedCode(hospital.cnesCode)}>
           <span className="hospital-status-dot" style={{ background: palette[hospital.status].fill }} />
-          <span><b>{hospital.name.replace("Hospital de origem · ", "Origem · ").replace("Hospital receptor · ", "Receptor · ")}</b><small>{hospital.occupiedBeds}/{hospital.totalBeds} ocupados</small></span>
+          <span><b>{hospital.name}</b><small>{hospital.occupiedBeds}/{hospital.totalBeds} ocupados</small></span>
           <strong>{hospital.occupancyPercent.toFixed(0)}%</strong>
         </button>)}
       </div> : <div className="empty-state">Nenhum hospital corresponde a esse filtro.</div>}
