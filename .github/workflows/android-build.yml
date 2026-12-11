@@ -41,7 +41,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 35
     env:
-      API_BASE_URL: ${{ inputs.api_base_url || vars.SAURU_API_BASE_URL }}
+      API_BASE_URL: ${{ inputs.api_base_url || vars.SAURU_API_BASE_URL || 'https://sauru.tech/api' }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
