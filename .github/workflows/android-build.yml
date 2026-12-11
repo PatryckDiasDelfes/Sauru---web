@@ -101,9 +101,14 @@ jobs:
           sha256sum dist/*.apk > dist/SHA256SUMS.txt
 
       - name: Publicar APK para download
+        if: steps.api.outputs.configured == 'true'
         uses: actions/upload-artifact@v4
         with:
           name: SAURU-Android-APK-${{ github.sha }}
           path: dist/
           if-no-files-found: error
           retention-days: 30
+
+      - name: Informar build sem endpoint de produção
+        if: steps.api.outputs.configured != 'true'
+        run: echo "::notice::APK compilado para validação, mas não publicado. Configure SAURU_API_BASE_URL para gerar um APK utilizável."
