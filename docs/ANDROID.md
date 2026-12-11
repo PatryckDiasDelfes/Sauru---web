@@ -15,16 +15,19 @@ O workflow `.github/workflows/android-build.yml` executa:
 5. Build de APK release.
 6. Geração de SHA-256 e publicação do APK como artefato do GitHub Actions.
 
-O artefato fica disponível por 30 dias na execução do workflow. Isso é um
-artefato de CI, não uma release pública permanente.
+Quando a variável da API estiver configurada, o artefato fica disponível por
+30 dias na execução do workflow. Sem essa variável, o pipeline executa os testes
+e a compilação de validação usando um endereço reservado inválido, mas não
+publica o APK. Isso evita entregar um instalador que não consegue acessar a API.
+O artefato de CI não é uma release pública permanente.
 
 ## Configurar a URL da API
 
 Aplicativos Android não podem usar a URL relativa `/api`. Eles precisam de uma
 URL HTTPS absoluta e acessível pelo aparelho.
 
-No GitHub, abra **Settings → Secrets and variables → Actions → Variables** e
-crie a variável:
+Para liberar o download do APK funcional, abra **Settings → Secrets and
+variables → Actions → Variables** e crie a variável:
 
 - Nome: `SAURU_API_BASE_URL`
 - Valor: URL pública da API, incluindo o prefixo `/api`, por exemplo
