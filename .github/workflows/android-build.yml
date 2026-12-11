@@ -1,0 +1,106 @@
+name: SAURU Android
+
+on:
+  push:
+    branches:
+      - feature/android-distribution
+    paths:
+      - 'lib/**'
+      - 'test/**'
+      - 'pubspec.yaml'
+      - 'pubspec.lock'
+      - 'tooling/android/**'
+      - '.github/workflows/android-build.yml'
+  pull_request:
+    branches:
+      - main
+    paths:
+      - 'lib/**'
+      - 'test/**'
+      - 'pubspec.yaml'
+      - 'pubspec.lock'
+      - 'tooling/android/**'
+      - '.github/workflows/android-build.yml'
+  workflow_dispatch:
+    inputs:
+      api_base_url:
+        description: 'URL HTTPS absoluta da API, incluindo /api (ex.: https://api.seudominio.com/api)'
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sauru-android-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  android:
+    name: Testar e gerar APK Android
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    env:
+      API_BASE_URL: ${{ inputs.api_base_url || vars.SAURU_API_BASE_URL }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Configurar Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Configurar Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Validar URL da API
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ -z "${API_BASE_URL}" ]]; then
+            echo "::error::Informe api_base_url ao executar manualmente ou configure a variável de repositório SAURU_API_BASE_URL."
+            exit 1
+          fi
+          if [[ ! "${API_BASE_URL}" =~ ^https://[^/]+(/.*)?$ ]]; then
+            echo "::error::API_BASE_URL precisa ser uma URL HTTPS absoluta. Aplicativos Android não podem usar /api relativo."
+            exit 1
+          fi
+          echo "API configurada: ${API_BASE_URL}"
+
+      - name: Resolver dependências
+        run: flutter pub get
+
+      - name: Análise estática
+        run: flutter analyze --no-pub
+
+      - name: Testes Flutter
+        run: flutter test --no-pub --reporter expanded
+
+      - name: Gerar projeto nativo Android
+        run: bash tooling/android/prepare-android.sh
+
+      - name: Compilar APK release
+        run: |
+          flutter build apk --release --no-pub \
+            --dart-define=API_BASE_URL="${API_BASE_URL}"
+
+      - name: Renomear APK
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          cp build/app/outputs/flutter-apk/app-release.apk dist/SAURU-Android-${GITHUB_SHA::7}.apk
+          sha256sum dist/*.apk > dist/SHA256SUMS.txt
+
+      - name: Publicar APK para download
+        uses: actions/upload-artifact@v4
+        with:
+          name: SAURU-Android-APK-${{ github.sha }}
+          path: dist/
+          if-no-files-found: error
+          retention-days: 30
