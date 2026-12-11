@@ -15,9 +15,11 @@ class CitiesPage extends StatelessWidget {
     final municipalities = s.municipalities;
 
     if (detail == null) {
-      return const EmptyPanel(
-        title: 'Carregando diagnóstico municipal',
-        message: 'Consolidando capacidade CNES, internações CID-10 e fluxos regionais.',
+      return EmptyPanel(
+        title: s.loadingSubView ? 'Carregando diagnóstico municipal' : 'Diagnóstico municipal indisponível',
+        message: s.loadingSubView
+            ? 'Consultando capacidade, internações e fluxos regionais.'
+            : 'Confira se os dados do recorte selecionado foram carregados.',
       );
     }
 
@@ -40,7 +42,7 @@ class CitiesPage extends StatelessWidget {
               const SizedBox(height: 6),
               Wrap(spacing: 10, runSpacing: 6, crossAxisAlignment: WrapCrossAlignment.center, children: [
                 Text(mun.name, style: Theme.of(context).textTheme.headlineMedium),
-                RiskPill(current.status),
+                if (current.hasOccupancyData) RiskPill(current.status),
                 if (detail.simulated) const SimulatedBadge(),
               ]),
               const SizedBox(height: 4),
@@ -62,21 +64,23 @@ class CitiesPage extends StatelessWidget {
       Panel(
         padding: const EdgeInsets.all(24),
         child: Wrap(spacing: 28, runSpacing: 20, crossAxisAlignment: WrapCrossAlignment.center, children: [
-          PressureRing(current.occupancyRate),
+          PressureRing(current.estimatedRate),
           ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 560),
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               const Eyebrow('LEITURA EXECUTIVA', color: C.muted),
               const SizedBox(height: 6),
               Text(
-                mun.hospitalName != null ? '${mun.hospitalName} (CNES ${mun.hospitalCnes ?? '-'})' : 'Rede hospitalar de ${mun.name}',
+                'Rede hospitalar de ${mun.name}',
                 style: Theme.of(context).textTheme.titleMedium?.copyWith(fontSize: 18),
               ),
               const SizedBox(height: 6),
               Text(
-                '${BedTypes.label(current.bedType)}: ${current.occupiedBeds} de ${current.totalBeds} leitos ocupados '
-                '(${current.availableBeds == 1 ? '1 disponível' : '${current.availableBeds} disponíveis'}). Previsão para 7 dias: ${detail.forecastAdmissions7d} internações '
-                'e ocupação estimada de ${fmtPercent(mun.forecast7dIndicator.occupancyRate)} (calculado em ${fmtDateTimePtBr(detail.calculatedAt)}).',
+                '${BedTypes.label(current.bedType)} · ${current.bedSummary}. '
+                '${current.hasOccupancyData ? 'A estimativa mensal usa as diárias do SIH/SUS e os leitos do CNES. ' : ''}'
+                'Previsão de 7 dias de ${detail.forecastAdmissions7d} internações, com ocupação '
+                '${mun.forecast7dIndicator.hasOccupancyData ? 'projetada em ${fmtOccupancy(mun.forecast7dIndicator.estimatedRate)}' : 'indisponível'} '
+                '(cálculo de ${fmtDateTimePtBr(detail.calculatedAt)}).',
                 style: const TextStyle(color: C.muted, height: 1.45),
               ),
               const SizedBox(height: 10),
@@ -86,7 +90,7 @@ class CitiesPage extends StatelessWidget {
               ]),
             ]),
           ),
-          if (s.hasModule(AppModules.planning))
+          if (current.hasOccupancyData && s.hasModule(AppModules.planning))
             PrimaryButton(
               'Simular remanejamento',
               onPressed: () => s.openSimulationForMunicipality(mun.municipalityId),
@@ -98,16 +102,16 @@ class CitiesPage extends StatelessWidget {
         _Resource(
           Icons.monitor_heart_outlined,
           'UTI Adulto (CNES)',
-          fmtPercent(icu.occupancyRate),
-          '${icu.occupiedBeds}/${icu.totalBeds} ocupados · ${icu.availableBeds} livre(s)',
-          occupancyStatusColor(icu.occupancyRate),
+          fmtOccupancy(icu.estimatedRate),
+          icu.bedSummary,
+          occupancyStatusColor(icu.estimatedRate),
         ),
         _Resource(
           Icons.bed_outlined,
           'Leitos Clínicos (CNES)',
-          fmtPercent(clin.occupancyRate),
-          '${clin.occupiedBeds}/${clin.totalBeds} ocupados · ${clin.availableBeds} livre(s)',
-          occupancyStatusColor(clin.occupancyRate),
+          fmtOccupancy(clin.estimatedRate),
+          clin.bedSummary,
+          occupancyStatusColor(clin.estimatedRate),
         ),
         _Resource(
           Icons.swap_horiz_rounded,
@@ -120,7 +124,7 @@ class CitiesPage extends StatelessWidget {
           Icons.people_outline,
           'População (IBGE)',
           fmtInt(mun.population),
-          '${fmtInt(mun.monthlyAdmissions)} internações em ${fmtMonthLabel(s.referenceMonth)}',
+          '${fmtInt(mun.monthlyAdmissions)} internações em ${s.referenceMonthLabel}',
           C.green2,
         ),
       ]),
@@ -173,8 +177,8 @@ class CitiesPage extends StatelessWidget {
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             PanelHead(
               'Hospitais cadastrados (CNES)',
-              subtitle: 'Capacidade SUS em ${BedTypes.label(current.bedType)}',
-              trailing: const SourceBadge('CNES'),
+              subtitle: 'Ocupação estimada pelo rateio municipal conforme os leitos SUS de cada hospital.',
+              trailing: const SourceBadge('CNES + SIH/SUS'),
             ),
             if (mun.hospitals.isEmpty)
               const Text('Nenhum estabelecimento com leitos SUS deste tipo cadastrado.', style: TextStyle(color: C.muted))
@@ -188,20 +192,22 @@ class CitiesPage extends StatelessWidget {
                       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                         Text(h.name, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13)),
                         Text(
-                          'CNES ${h.cnes} · ${h.currentIndicator.occupiedBeds}/${h.currentIndicator.totalBeds} leitos',
+                          'CNES ${h.cnes} · ${h.currentIndicator.bedSummary}',
                           style: const TextStyle(color: C.muted, fontSize: 12),
                         ),
                       ]),
                     ),
                     Text(
-                      fmtPercent(h.currentIndicator.occupancyRate),
+                      fmtOccupancy(h.currentIndicator.estimatedRate),
                       style: TextStyle(
                         fontWeight: FontWeight.w800,
-                        color: occupancyStatusColor(h.currentIndicator.occupancyRate),
+                        color: occupancyStatusColor(h.currentIndicator.estimatedRate),
                       ),
                     ),
-                    const SizedBox(width: 10),
-                    RiskPill(h.currentIndicator.status),
+                    if (h.currentIndicator.hasOccupancyData) ...[
+                      const SizedBox(width: 10),
+                      RiskPill(h.currentIndicator.status),
+                    ],
                   ]),
                 ),
           ]),

@@ -1,30 +1,23 @@
-#!/bin/bash
+#!/usr/bin/env bash
 set -euo pipefail
-cd /opt/sauru
-REGION=us-east-1
+: "${REGISTRY:?Define REGISTRY}" "${TAG:?Define TAG}"
 
+cd /opt/sauru
+region=${AWS_REGION:-us-east-1}
 param() {
-  aws ssm get-parameter --region "$REGION" --name "/sauru/prod/$1" \
+  aws ssm get-parameter --region "$region" --name "/sauru/prod/$1" \
     --with-decryption --query Parameter.Value --output text
 }
 
-cat > .env <<ENV
-REGISTRY=$REGISTRY
-TAG=$TAG
-DB_HOST=$(param DB_HOST)
-DB_NAME=$(param DB_NAME)
-DB_USER=$(param DB_USER)
-DB_PASSWORD=$(param DB_PASSWORD)
-ENV
-chmod 600 .env
+for key in DB_HOST DB_NAME DB_USER DB_PASSWORD JWT_KEY MANAGER_PASSWORD; do
+  value=$(param "$key")
+  export "$key=$value"
+done
 
-FILES="-f docker-compose.prod.yml"
-if [ "$HAS_API" = "1" ]; then FILES="$FILES -f docker-compose.api.yml"; fi
-
-aws ecr get-login-password --region "$REGION" \
+compose=(docker compose --env-file /dev/null -f docker-compose.prod.yml -f docker-compose.api.yml)
+aws ecr get-login-password --region "$region" \
   | docker login --username AWS --password-stdin "$REGISTRY"
 
-docker compose $FILES pull
-docker compose $FILES up -d --remove-orphans
-docker image prune -af || true
-echo "Deploy OK: $TAG (api=$HAS_API)"
+"${compose[@]}" pull
+"${compose[@]}" up -d --remove-orphans --wait --wait-timeout 180
+echo "Deploy OK: $TAG"

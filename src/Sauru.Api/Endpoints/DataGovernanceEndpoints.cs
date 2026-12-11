@@ -11,17 +11,30 @@ public class DataGovernanceEndpoints : ICarterModule
     {
         app.MapGet("/data/governance", async (
                 string? month,
+                string? regionId,
+                string? bedType,
                 CurrentUser currentUser,
                 AccessControlService accessControl,
                 HealthRepository repository,
                 IConfiguration configuration,
                 CancellationToken ct) =>
             {
-                await accessControl.EnsureHasModuleInAnyRegionAsync(currentUser.Id, AppModules.Data, ct);
+                var regionCode = regionId?.Trim();
+                if (string.IsNullOrWhiteSpace(regionCode))
+                    await accessControl.EnsureHasModuleInAnyRegionAsync(currentUser.Id, AppModules.Data, ct);
+                else
+                    await accessControl.EnsureHasModuleInRegionAsync(currentUser.Id, regionCode, AppModules.Data, ct);
 
                 var defaultMonth = configuration["Sauru:DefaultMonth"] ?? "2026-06";
                 var referenceMonth = OccupancyCalculator.NormalizeReferenceMonth(month, defaultMonth);
                 var governance = await repository.GetDataGovernanceAsync(referenceMonth, ct);
+                if (!string.IsNullOrWhiteSpace(regionCode))
+                {
+                    var defaultBedType = configuration["Sauru:DefaultBedType"] ?? Contracts.BedTypes.AdultIcu;
+                    var effectiveBedType = OccupancyCalculator.NormalizeBedType(bedType, defaultBedType);
+                    var coverage = await repository.GetRegionalDataCoverageAsync(regionCode, effectiveBedType, referenceMonth, ct);
+                    governance = governance with { Coverage = coverage };
+                }
 
                 if (!await accessControl.HasFunctionAsync(currentUser.Id, AppFunctions.ViewDecisionHistory, ct))
                 {
@@ -43,6 +56,6 @@ public class DataGovernanceEndpoints : ICarterModule
             })
             .RequireAuthorization()
             .WithTags("DataGovernance")
-            .WithSummary("Retorna fontes oficiais carregadas, volumetria, decisões recentes e aviso de transparência (RN-10)");
+            .WithSummary("Retorna a origem das cargas, a cobertura do recorte e o histórico de decisões (RN-10)");
     }
 }

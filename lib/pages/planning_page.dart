@@ -28,6 +28,10 @@ class _PlanningPageState extends State<PlanningPage> {
     final municipalities = s.municipalities;
     final receivers = s.receivers;
     final sim = s.simulation;
+    final window = sim?.projectedWindow;
+    final blockedByLimit = window != null
+        ? !window.destinationBelowLimit
+        : sim?.blockReason?.contains('RN-08') == true;
 
     final destinationOptions = <SelectOption>[];
     final seenIds = <String>{};
@@ -42,9 +46,11 @@ class _PlanningPageState extends State<PlanningPage> {
       }
     }
 
-    final maxTransferable = math.max(1, origin?.currentIndicator.occupiedBeds ?? 10);
+    final projectedBeds = window == null ? 0 : window.originBefore.demandBedDays ~/ window.originBefore.windowDays;
+    final maxTransferable = math.max(s.transferBedCount, math.max(origin?.currentIndicator.totalBeds ?? 1, projectedBeds));
     final sliderValue = s.transferBedCount.clamp(1, maxTransferable).toDouble();
     final canSimulate = s.canRunSimulation;
+    final canEditSimulation = canSimulate && !s.deciding && !s.resetting;
     final canApprove = s.canApproveTransfer;
     final canReject = s.canRejectTransfer;
     final canDecide = canApprove || canReject;
@@ -92,7 +98,7 @@ class _PlanningPageState extends State<PlanningPage> {
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               PanelHead(
                 'Parâmetros da simulação',
-                subtitle: '${BedTypes.label(s.bedType)} · ${fmtMonthLabel(s.referenceMonth)}',
+                subtitle: '${BedTypes.label(s.bedType)} · ${s.referenceMonthLabel}',
               ),
               SizedBox(
                 width: double.infinity,
@@ -103,7 +109,7 @@ class _PlanningPageState extends State<PlanningPage> {
                   value: origin.municipalityId,
                   options: [
                     for (final m in municipalities)
-                      SelectOption(m.municipalityId, '${m.name} (${fmtPercent(m.currentIndicator.occupancyRate)})'),
+                      SelectOption(m.municipalityId, '${m.name} (${fmtOccupancy(m.currentIndicator.estimatedRate)})'),
                   ],
                   onChanged: s.selectPlanningOrigin,
                 ),
@@ -121,12 +127,13 @@ class _PlanningPageState extends State<PlanningPage> {
                 ),
               ),
               const SizedBox(height: 18),
-              const Text('Leitos a transferir', style: TextStyle(color: C.muted, fontWeight: FontWeight.w600, fontSize: 12)),
+              const Text('Leitos equivalentes a remanejar', style: TextStyle(color: C.muted, fontWeight: FontWeight.w600, fontSize: 12)),
+              const Text('Cada leito equivale a um leito-dia por dia da janela projetada.', style: TextStyle(color: C.muted, fontSize: 12)),
               const SizedBox(height: 6),
               Row(children: [
                 IconButton(
                   key: const Key('bed_count_decrease'),
-                  onPressed: (canSimulate && s.transferBedCount > 1)
+                  onPressed: (canEditSimulation && s.transferBedCount > 1)
                       ? () => s.setTransferBedCount(s.transferBedCount - 1)
                       : null,
                   icon: const Icon(Icons.remove_circle_outline),
@@ -143,7 +150,7 @@ class _PlanningPageState extends State<PlanningPage> {
                 ),
                 IconButton(
                   key: const Key('bed_count_increase'),
-                  onPressed: (canSimulate && s.transferBedCount < maxTransferable)
+                  onPressed: (canEditSimulation && s.transferBedCount < maxTransferable)
                       ? () => s.setTransferBedCount(s.transferBedCount + 1)
                       : null,
                   icon: const Icon(Icons.add_circle_outline),
@@ -152,12 +159,16 @@ class _PlanningPageState extends State<PlanningPage> {
               ]),
               if (maxTransferable > 1)
                 Slider(
+                  key: const Key('transfer_bed_slider'),
                   value: sliderValue,
                   min: 1,
                   max: maxTransferable.toDouble(),
                   divisions: maxTransferable - 1,
                   label: '${s.transferBedCount}',
-                  onChanged: canSimulate ? (v) => s.setTransferBedCount(v.round()) : null,
+                  onChanged: canEditSimulation
+                      ? (value) => s.setTransferBedCount(value.round(), recalculate: false)
+                      : null,
+                  onChangeEnd: canEditSimulation ? (value) => s.setTransferBedCount(value.round()) : null,
                 ),
               if (canDecide) ...[
                 const SizedBox(height: 10),
@@ -176,7 +187,7 @@ class _PlanningPageState extends State<PlanningPage> {
                 'Recalcular simulação',
                 full: true,
                 icon: Icons.refresh_rounded,
-                onPressed: (!canSimulate || s.simulating) ? null : () => s.runSimulation(),
+                onPressed: (!canEditSimulation || s.simulating) ? null : () => s.runSimulation(),
               ),
             ]),
           ),
@@ -186,13 +197,21 @@ class _PlanningPageState extends State<PlanningPage> {
                 title: 'Simulação "E se?" indisponível para este perfil',
                 message: 'Solicite ao Gestor Regional a função "Simular transferência" para projetar cenários Antes vs. Depois.',
               )
-            else if (sim == null)
+            else if (s.simulating)
               const EmptyPanel(
-                title: 'Selecione origem e destino distintos',
-                message: 'Escolha um município receptor na lista abaixo para comparar Antes vs. Depois.',
+                title: 'Calculando simulação',
+                message: 'Aguarde o resultado para os parâmetros selecionados.',
+              )
+            else if (sim == null)
+              EmptyPanel(
+                title: s.destinationMunicipalityId == null
+                    ? 'Selecione origem e destino distintos'
+                    : 'Cenário aguardando cálculo',
+                message: s.destinationMunicipalityId == null
+                    ? 'Escolha um município receptor para comparar a ocupação antes e depois.'
+                    : 'Solte o controle de quantidade ou use Recalcular simulação.',
               )
             else ...[
-              // Alerta claro de bloqueio RN-08 quando destino >= 85%
               if (!sim.feasible)
                 Container(
                   key: const Key('rn08_block_banner'),
@@ -208,14 +227,15 @@ class _PlanningPageState extends State<PlanningPage> {
                     const SizedBox(width: 12),
                     Expanded(
                       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                        const Text(
-                          'Transferência bloqueada pela RN-08 (Limite de 85% no destino)',
-                          style: TextStyle(fontWeight: FontWeight.w800, color: C.statusCritical),
+                        Text(
+                          blockedByLimit
+                              ? 'Transferência bloqueada pela RN-08 (Limite de 85% no destino)'
+                              : 'Remanejamento bloqueado',
+                          style: const TextStyle(fontWeight: FontWeight.w800, color: C.statusCritical),
                         ),
                         const SizedBox(height: 4),
                         Text(
-                          sim.blockReason ??
-                              'O município de destino atingiria ou ultrapassaria 85,0% de ocupação após receber os pacientes.',
+                          sim.blockReason ?? 'O cenário está indisponível para aprovação.',
                           style: const TextStyle(color: C.text, height: 1.4),
                         ),
                       ]),
@@ -241,7 +261,7 @@ class _PlanningPageState extends State<PlanningPage> {
                           const SizedBox(width: 4),
                           Flexible(
                             child: Text(
-                              sim.feasible ? 'SIMULAÇÃO VIÁVEL (< 85%)' : 'BLOQUEADO (RN-08)',
+                              sim.feasible ? 'SIMULAÇÃO VIÁVEL (< 85%)' : 'SIMULAÇÃO BLOQUEADA',
                               overflow: TextOverflow.ellipsis,
                               style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w800, letterSpacing: 0.8),
                             ),
@@ -251,50 +271,76 @@ class _PlanningPageState extends State<PlanningPage> {
                       const SimulatedBadge(),
                       SourceBadge(sim.source, dark: true),
                     ]),
-                    const SizedBox(height: 18),
-                    LayoutBuilder(builder: (context, c) {
-                      final transferLabel = '${sim.bedCount == 1 ? '1 leito' : '${sim.bedCount} leitos'}';
-                      if (c.maxWidth < 460) {
-                        return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                          _endpoint('O', 'ORIGEM', sim.originName, sim.originBefore, sim.originAfter),
-                          Padding(
-                            padding: const EdgeInsets.symmetric(vertical: 10),
-                            child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-                              Container(
-                                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-                                decoration: BoxDecoration(
-                                  color: Colors.white12,
-                                  borderRadius: BorderRadius.circular(20),
-                                ),
-                                child: Row(mainAxisSize: MainAxisSize.min, children: [
-                                  const Icon(Icons.arrow_downward_rounded, color: C.orange, size: 15),
-                                  const SizedBox(width: 6),
-                                  Text(
-                                    '${fmtKm(sim.distanceKm)} · $transferLabel',
-                                    style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 12),
+                    if (window != null) ...[
+                      const SizedBox(height: 12),
+                      Text(
+                        'Janela de ${fmtDatePtBr(window.originBefore.windowStart)} '
+                        'a ${fmtDatePtBr(window.originBefore.windowEnd)} · '
+                        '${fmtInt(window.transferredBedDays)} leitos-dia remanejados',
+                        style: const TextStyle(fontWeight: FontWeight.w700),
+                      ),
+                    ],
+                    if (window != null || sim.feasible) ...[
+                      const SizedBox(height: 18),
+                      LayoutBuilder(builder: (context, c) {
+                        final transferLabel = sim.bedCount == 1 ? '1 leito' : '${sim.bedCount} leitos';
+                        if (c.maxWidth < 460) {
+                          return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                            _endpoint('O', 'ORIGEM', sim.originName, sim.originPressureBefore, sim.originPressureAfter),
+                            Padding(
+                              padding: const EdgeInsets.symmetric(vertical: 10),
+                              child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+                                Container(
+                                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                                  decoration: BoxDecoration(
+                                    color: Colors.white12,
+                                    borderRadius: BorderRadius.circular(20),
                                   ),
-                                ]),
-                              ),
+                                  child: Row(mainAxisSize: MainAxisSize.min, children: [
+                                    const Icon(Icons.arrow_downward_rounded, color: C.orange, size: 15),
+                                    const SizedBox(width: 6),
+                                    Text(
+                                      '${fmtKm(sim.distanceKm)} · $transferLabel',
+                                      style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 12),
+                                    ),
+                                  ]),
+                                ),
+                              ]),
+                            ),
+                            _endpoint('D', 'DESTINO', sim.destinationName, sim.destinationPressureBefore, sim.destinationPressureAfter),
+                          ]);
+                        }
+                        return Row(children: [
+                          Expanded(child: _endpoint('O', 'ORIGEM', sim.originName, sim.originPressureBefore, sim.originPressureAfter)),
+                          Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 8),
+                            child: Column(children: [
+                              Text(fmtKm(sim.distanceKm), style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 12)),
+                              const Icon(Icons.arrow_forward, color: C.orange),
+                              Text(transferLabel, style: const TextStyle(fontSize: 11, color: Colors.white70)),
                             ]),
                           ),
-                          _endpoint('D', 'DESTINO', sim.destinationName, sim.destinationBefore, sim.destinationAfter),
+                          Expanded(child: _endpoint('D', 'DESTINO', sim.destinationName, sim.destinationPressureBefore, sim.destinationPressureAfter)),
                         ]);
-                      }
-                      return Row(children: [
-                        Expanded(child: _endpoint('O', 'ORIGEM', sim.originName, sim.originBefore, sim.originAfter)),
-                        Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 8),
-                          child: Column(children: [
-                            Text(fmtKm(sim.distanceKm), style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 12)),
-                            const Icon(Icons.arrow_forward, color: C.orange),
-                            Text(transferLabel, style: const TextStyle(fontSize: 11, color: Colors.white70)),
-                          ]),
-                        ),
-                        Expanded(child: _endpoint('D', 'DESTINO', sim.destinationName, sim.destinationBefore, sim.destinationAfter)),
-                      ]);
-                    }),
-                    const Divider(color: Colors.white24, height: 28),
-                    Text(sim.rationale, style: const TextStyle(color: Colors.white70, height: 1.45)),
+                      }),
+                    ],
+                    if (window != null) ...[
+                      const Divider(color: Colors.white24, height: 28),
+                      Text(
+                        window.originLeavesCritical
+                            ? 'Origem sai da faixa crítica.'
+                            : window.originAfter.status == OccupancyStatuses.critical
+                                ? 'Origem segue na faixa crítica.'
+                                : 'Origem fica fora da faixa crítica.',
+                        style: const TextStyle(color: Colors.white70),
+                      ),
+                      Text(
+                        window.destinationBelowLimit
+                            ? 'Destino fica abaixo de 85%.'
+                            : 'Destino atinge ou supera 85%.',
+                        style: const TextStyle(color: Colors.white70),
+                      ),
+                    ],
                   ]),
                 ),
               ),
@@ -304,8 +350,10 @@ class _PlanningPageState extends State<PlanningPage> {
               // Gráfico Antes vs. Depois com corte de 85% + Botões Aprovar / Recusar (RN-09)
               Panel(
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  BeforeAfterComparisonChart(simulation: sim),
-                  const Divider(color: C.line, height: 28),
+                  if (window != null || sim.feasible) ...[
+                    BeforeAfterComparisonChart(simulation: sim),
+                    const Divider(color: C.line, height: 28),
+                  ],
                   if (canDecide)
                     Wrap(spacing: 12, runSpacing: 10, crossAxisAlignment: WrapCrossAlignment.center, children: [
                       if (canApprove)
@@ -365,15 +413,17 @@ class _PlanningPageState extends State<PlanningPage> {
               alignment: WrapAlignment.spaceBetween,
               crossAxisAlignment: WrapCrossAlignment.center,
               children: [
-                Text('Receptores viáveis na mesma CIR (RN-07)', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 16)),
-                Text('Até 3 opções em faixa Normal · por distância', style: TextStyle(color: C.muted, fontSize: 12)),
+                Text('Receptores elegíveis na janela (RN-07)', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 16)),
+                Text('Até 3 opções em faixa Normal · maior fluxo médio primeiro', style: TextStyle(color: C.muted, fontSize: 12)),
               ],
             ),
             const SizedBox(height: 10),
-            if (receivers.isEmpty)
+            if (s.loadingSubView)
+              const Text('Consultando receptores na janela projetada…', style: TextStyle(color: C.muted))
+            else if (receivers.isEmpty)
               const EmptyPanel(
                 title: 'Nenhum receptor em faixa Normal encontrado',
-                message: 'Não há outros municípios com status Normal (< 75%) e mesmo tipo de leito nesta Região de Saúde.',
+                message: 'A seleção exige projeção para a origem e destinos da mesma CIR em faixa Normal, com folga para ao menos um leito equivalente.',
               )
             else
               for (var i = 0; i < receivers.length; i++)
@@ -392,8 +442,8 @@ class _PlanningPageState extends State<PlanningPage> {
     String letter,
     String label,
     String name,
-    BedOccupancyIndicator before,
-    BedOccupancyIndicator after,
+    double? before,
+    double? after,
   ) =>
       Row(children: [
         CircleAvatar(
@@ -407,7 +457,7 @@ class _PlanningPageState extends State<PlanningPage> {
             Text(label, style: const TextStyle(fontSize: 10, color: Colors.white60, letterSpacing: 1.2)),
             Text(name, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15)),
             Text(
-              '${fmtPercent(before.occupancyRate)} → ${fmtPercent(after.occupancyRate)}',
+              '${fmtProjectedPressure(before)} → ${fmtProjectedPressure(after)}',
               style: const TextStyle(fontSize: 12, color: Colors.white70, fontWeight: FontWeight.w600),
             ),
           ]),
@@ -430,7 +480,8 @@ class _ReceiverCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final ind = receiver.currentIndicator;
+    final pressure = fmtProjectedPressure(receiver.pressurePercent);
+    final flowDetail = receiver.rankingReason ?? receiver.flowLabel;
     return Padding(
       padding: const EdgeInsets.only(bottom: 10),
       child: Material(
@@ -458,7 +509,7 @@ class _ReceiverCard extends StatelessWidget {
                     Expanded(
                       child: Wrap(spacing: 8, runSpacing: 4, crossAxisAlignment: WrapCrossAlignment.center, children: [
                         Text(receiver.municipalityName, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15)),
-                        RiskPill(ind.status),
+                        RiskPill(receiver.pressureStatus),
                       ]),
                     ),
                     Text(fmtKm(receiver.distanceKm), style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13)),
@@ -470,11 +521,11 @@ class _ReceiverCard extends StatelessWidget {
                   const SizedBox(height: 6),
                   Wrap(spacing: 8, runSpacing: 6, crossAxisAlignment: WrapCrossAlignment.center, children: [
                     Text(
-                      '${fmtPercent(ind.occupancyRate)} · folga segura: $safeBedsText',
+                      '$pressure de pressão · folga de $safeBedsText',
                       style: const TextStyle(color: C.statusNormal, fontSize: 12, fontWeight: FontWeight.w700),
                     ),
                     Text(
-                      'Fluxo histórico: ${receiver.historicalMonthlyFlow}/mês',
+                      flowDetail,
                       style: const TextStyle(color: C.muted, fontSize: 12),
                     ),
                   ]),
@@ -487,10 +538,10 @@ class _ReceiverCard extends StatelessWidget {
                   child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                     Wrap(spacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [
                       Text(receiver.municipalityName, style: const TextStyle(fontWeight: FontWeight.w700)),
-                      RiskPill(ind.status),
+                      RiskPill(receiver.pressureStatus),
                     ]),
                     Text(
-                      '$hospitalLine · Fluxo histórico: ${receiver.historicalMonthlyFlow}/mês',
+                      '$hospitalLine · $flowDetail',
                       style: const TextStyle(color: C.muted, fontSize: 12),
                     ),
                   ]),
@@ -499,7 +550,7 @@ class _ReceiverCard extends StatelessWidget {
                 Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
                   Text(fmtKm(receiver.distanceKm), style: const TextStyle(fontWeight: FontWeight.w800)),
                   Text(
-                    '${fmtPercent(ind.occupancyRate)} · folga: $safeBedsText',
+                    '$pressure · folga de $safeBedsText',
                     style: const TextStyle(color: C.statusNormal, fontSize: 12, fontWeight: FontWeight.w600),
                   ),
                 ]),

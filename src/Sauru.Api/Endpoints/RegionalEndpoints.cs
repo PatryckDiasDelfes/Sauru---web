@@ -1,4 +1,6 @@
 using Carter;
+using Sauru.Api.Contracts;
+using Sauru.Api.Data;
 using Sauru.Api.Infra;
 using Sauru.Api.Services;
 
@@ -24,6 +26,24 @@ public class RegionalEndpoints : ICarterModule
             .RequireAuthorization()
             .WithTags("Regional")
             .WithSummary("Lista as Regiões de Saúde (CIR) de Santa Catarina autorizadas para o usuário");
+
+        app.MapGet("/regions/{regionCode}/months", async (
+                string regionCode,
+                string? bedType,
+                CurrentUser currentUser,
+                AccessControlService accessControl,
+                HealthRepository repository,
+                IConfiguration configuration,
+                CancellationToken ct) =>
+            {
+                await accessControl.EnsureHasRegionAccessAsync(currentUser.Id, regionCode, ct);
+                var effectiveBedType = OccupancyCalculator.NormalizeBedType(
+                    bedType, configuration["Sauru:DefaultBedType"] ?? BedTypes.AdultIcu);
+                return Results.Ok(await repository.GetAvailableMonthsAsync(regionCode.Trim(), effectiveBedType, ct));
+            })
+            .RequireAuthorization()
+            .WithTags("Regional")
+            .WithSummary("Lista competências com leitos SUS e dados de internação para a região e o tipo de leito");
 
         app.MapGet("/regions/{regionCode}/overview", async (
                 string regionCode,
@@ -63,7 +83,7 @@ public class RegionalEndpoints : ICarterModule
             })
             .RequireAuthorization()
             .WithTags("Regional")
-            .WithSummary("Calcula a previsão de internações e ocupação para os próximos 7 dias (RN-05 e RN-06)");
+            .WithSummary("Compara a demanda projetada com a capacidade de referência em leitos-dia na próxima competência");
 
         app.MapGet("/municipalities/{ibge6}", async (
                 string ibge6,

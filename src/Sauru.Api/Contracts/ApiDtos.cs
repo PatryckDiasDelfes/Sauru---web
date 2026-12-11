@@ -13,6 +13,7 @@ public static class OccupancyStatuses
     public const string Normal = "Normal";
     public const string Attention = "Atenção";
     public const string Critical = "Crítico";
+    public const string NoData = "Sem dados";
 }
 
 // ============================================================================
@@ -66,7 +67,8 @@ public record BedOccupancyIndicatorDto(
     [property: JsonPropertyName("leitos_disponiveis")] int AvailableBeds,
     [property: JsonPropertyName("status")] string Status,
     [property: JsonPropertyName("fonte")] string Source,
-    [property: JsonPropertyName("simulado")] bool Simulated);
+    [property: JsonPropertyName("simulado")] bool Simulated,
+    [property: JsonPropertyName("ocupacao_disponivel")] bool HasOccupancyData = true);
 
 public record HospitalSummaryDto(
     [property: JsonPropertyName("cnes")] string Cnes,
@@ -127,14 +129,16 @@ public record RegionalKpisDto(
     [property: JsonPropertyName("alertas_ativos")] int ActiveAlerts,
     [property: JsonPropertyName("alertas_criticos")] int CriticalAlerts,
     [property: JsonPropertyName("internacoes_mes")] int MonthlyAdmissions,
-    [property: JsonPropertyName("variacao_ocupacao_pp")] double OccupancyDeltaPp);
+    [property: JsonPropertyName("variacao_ocupacao_pp")] double OccupancyDeltaPp,
+    [property: JsonPropertyName("ocupacao_disponivel")] bool HasOccupancyData = true);
 
 public record CapacitySeriesPointDto(
     [property: JsonPropertyName("mes")] string Month,
     [property: JsonPropertyName("rotulo")] string Label,
     [property: JsonPropertyName("demanda_internacoes")] int AdmissionDemand,
     [property: JsonPropertyName("leitos_sus")] int SusBeds,
-    [property: JsonPropertyName("taxa_ocupacao")] double OccupancyRate);
+    [property: JsonPropertyName("taxa_ocupacao")] double OccupancyRate,
+    [property: JsonPropertyName("ocupacao_disponivel")] bool HasOccupancyData = true);
 
 public record MacroTerritoryStatusDto(
     [property: JsonPropertyName("polo")] string Hub,
@@ -143,7 +147,8 @@ public record MacroTerritoryStatusDto(
     [property: JsonPropertyName("status")] string Status,
     [property: JsonPropertyName("leitos_totais")] int TotalBeds,
     [property: JsonPropertyName("leitos_ocupados")] int OccupiedBeds,
-    [property: JsonPropertyName("regiao_principal_id")] string PrimaryRegionId);
+    [property: JsonPropertyName("regiao_principal_id")] string PrimaryRegionId,
+    [property: JsonPropertyName("ocupacao_disponivel")] bool HasOccupancyData = true);
 
 public record RegionalOverviewResponse(
     [property: JsonPropertyName("regiao")] RegionSummaryDto Region,
@@ -169,6 +174,20 @@ public record ForecastPointDto(
     [property: JsonPropertyName("maximo")] double Max,
     [property: JsonPropertyName("projetado")] bool Projected);
 
+public record BedDayForecastDto(
+    [property: JsonPropertyName("inicio_janela")] DateOnly WindowStart,
+    [property: JsonPropertyName("fim_janela")] DateOnly WindowEnd,
+    [property: JsonPropertyName("granularidade")] string Granularity,
+    [property: JsonPropertyName("competencia_capacidade")] string CapacityReferenceMonth,
+    [property: JsonPropertyName("leitos_sus_referencia")] int ReferenceBeds,
+    [property: JsonPropertyName("demanda_leitos_dia")] long DemandBedDays,
+    [property: JsonPropertyName("capacidade_leitos_dia")] long CapacityBedDays,
+    [property: JsonPropertyName("margem_leitos_dia")] long MarginBedDays,
+    [property: JsonPropertyName("deficit_leitos_dia")] long DeficitBedDays,
+    [property: JsonPropertyName("pressao_percentual")] double PressurePercent,
+    [property: JsonPropertyName("status")] string Status,
+    [property: JsonPropertyName("competencias_sazonais")] int SeasonalMonths);
+
 public record MunicipalityForecastResponse(
     [property: JsonPropertyName("municipio_id")] string MunicipalityId,
     [property: JsonPropertyName("municipio_nome")] string MunicipalityName,
@@ -190,7 +209,8 @@ public record MunicipalityForecastResponse(
     [property: JsonPropertyName("alerta_sinal")] string EarlyWarningMessage,
     [property: JsonPropertyName("oportunidade_operacional")] string OperationalOpportunityMessage,
     [property: JsonPropertyName("fonte")] string Source,
-    [property: JsonPropertyName("simulado")] bool Simulated);
+    [property: JsonPropertyName("simulado")] bool Simulated,
+    [property: JsonPropertyName("demanda_capacidade")] BedDayForecastDto? BedDayForecast = null);
 
 public record DemandCompositionItemDto(
     [property: JsonPropertyName("capitulo")] string Chapter,
@@ -225,7 +245,10 @@ public record ReceiverMunicipalityDto(
     [property: JsonPropertyName("indicador_atual")] BedOccupancyIndicatorDto CurrentIndicator,
     [property: JsonPropertyName("capacidade_recepcao_segura")] int SafeReceptionCapacity,
     [property: JsonPropertyName("fonte")] string Source,
-    [property: JsonPropertyName("simulado")] bool Simulated);
+    [property: JsonPropertyName("simulado")] bool Simulated,
+    [property: JsonPropertyName("demanda_projetada")] BedDayForecastDto? ProjectedDemand = null,
+    [property: JsonPropertyName("historico_fluxo_disponivel")] bool? HasFlowHistory = null,
+    [property: JsonPropertyName("justificativa_ranking")] string? RankingReason = null);
 
 public record TransferSimulationRequest(
     [property: JsonPropertyName("origem_id")] string OriginId,
@@ -233,6 +256,15 @@ public record TransferSimulationRequest(
     [property: JsonPropertyName("tipo_leito")] string BedType,
     [property: JsonPropertyName("qtd_leitos")] int BedCount,
     [property: JsonPropertyName("mes_referencia")] string? ReferenceMonth = null);
+
+public record TransferWindowDto(
+    [property: JsonPropertyName("leitos_dia_remanejados")] long TransferredBedDays,
+    [property: JsonPropertyName("origem_antes")] BedDayForecastDto OriginBefore,
+    [property: JsonPropertyName("origem_depois")] BedDayForecastDto OriginAfter,
+    [property: JsonPropertyName("destino_antes")] BedDayForecastDto DestinationBefore,
+    [property: JsonPropertyName("destino_depois")] BedDayForecastDto DestinationAfter,
+    [property: JsonPropertyName("origem_sai_da_faixa_critica")] bool OriginLeavesCritical,
+    [property: JsonPropertyName("destino_abaixo_do_limite")] bool DestinationBelowLimit);
 
 public record TransferSimulationResponse(
     [property: JsonPropertyName("viavel")] bool Feasible,
@@ -251,7 +283,12 @@ public record TransferSimulationResponse(
     [property: JsonPropertyName("destino_depois")] BedOccupancyIndicatorDto DestinationAfter,
     [property: JsonPropertyName("justificativa")] string Rationale,
     [property: JsonPropertyName("fonte")] string Source,
-    [property: JsonPropertyName("simulado")] bool Simulated);
+    [property: JsonPropertyName("simulado")] bool Simulated,
+    [property: JsonPropertyName("janela_projetada")] TransferWindowDto? ProjectedWindow = null)
+{
+    [JsonIgnore]
+    public bool UsesProjectedWindow { get; init; }
+}
 
 public record TransferDecisionRequest(
     [property: JsonPropertyName("origem_id")] string OriginId,
@@ -282,7 +319,8 @@ public record TransferDecisionRecordDto(
     [property: JsonPropertyName("distancia_km")] double DistanceKm,
     [property: JsonPropertyName("decidido_em")] DateTime DecidedAt,
     [property: JsonPropertyName("observacao")] string? Note,
-    [property: JsonPropertyName("simulado")] bool Simulated);
+    [property: JsonPropertyName("simulado")] bool Simulated,
+    [property: JsonPropertyName("mes_projetado")] string? ForecastMonth = null);
 
 public record DemoResetResponse(
     [property: JsonPropertyName("reset")] bool Reset,
@@ -300,7 +338,17 @@ public record DataSourceItemDto(
     [property: JsonPropertyName("completude")] string Completeness,
     [property: JsonPropertyName("tipo")] string Kind,
     [property: JsonPropertyName("status")] string Status,
-    [property: JsonPropertyName("registros")] long RecordCount);
+    [property: JsonPropertyName("registros")] long RecordCount,
+    [property: JsonPropertyName("referencia_fonte")] string? SourceReference = null);
+
+public record RegionalDataCoverageDto(
+    [property: JsonPropertyName("regiao_id")] string RegionId,
+    [property: JsonPropertyName("mes_referencia")] string ReferenceMonth,
+    [property: JsonPropertyName("tipo_leito")] string BedType,
+    [property: JsonPropertyName("municipios_cadastrados")] int RegisteredMunicipalities,
+    [property: JsonPropertyName("municipios_com_leitos_e_internacoes")] int MunicipalitiesWithBedsAndAdmissions,
+    [property: JsonPropertyName("tem_fluxo_regional")] bool HasRegionalFlow,
+    [property: JsonPropertyName("cobertura_minima")] bool MeetsMinimumCoverage);
 
 public record DataGovernanceResponse(
     [property: JsonPropertyName("fontes")] IReadOnlyList<DataSourceItemDto> Sources,
@@ -308,7 +356,8 @@ public record DataGovernanceResponse(
     [property: JsonPropertyName("ultima_carga")] DateTime? LastLoadedAt,
     [property: JsonPropertyName("competencia_referencia")] string ReferenceMonth,
     [property: JsonPropertyName("decisoes_recentes")] IReadOnlyList<TransferDecisionRecordDto> RecentDecisions,
-    [property: JsonPropertyName("aviso_transparencia")] string TransparencyNotice);
+    [property: JsonPropertyName("aviso_transparencia")] string TransparencyNotice,
+    [property: JsonPropertyName("cobertura_recorte")] RegionalDataCoverageDto? Coverage = null);
 
 // ============================================================================
 // Intelligent Agent (Function Calling / Tool Use & Deterministic Engine)

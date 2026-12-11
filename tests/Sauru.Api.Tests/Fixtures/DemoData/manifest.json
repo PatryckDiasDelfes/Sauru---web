@@ -1,0 +1,65 @@
+{
+  "datasets": {
+    "referencia/grupos_leito.csv": {
+      "kind": "synthetic",
+      "source": "Cenário sintético SAURU",
+      "period": "2026-06",
+      "expected_records": 2
+    },
+    "referencia/tipos_leito.csv": {
+      "kind": "synthetic",
+      "source": "Cenário sintético SAURU",
+      "period": "2026-06",
+      "expected_records": 2
+    },
+    "referencia/cid10_capitulos.csv": {
+      "kind": "synthetic",
+      "source": "Cenário sintético SAURU",
+      "period": "2026-06",
+      "expected_records": 1
+    },
+    "municipios.csv": {
+      "kind": "synthetic",
+      "source": "Cenário sintético SAURU",
+      "period": "2026-06",
+      "expected_records": 2
+    },
+    "distancias.csv": {
+      "kind": "synthetic",
+      "source": "Cenário sintético SAURU",
+      "period": "2026-06",
+      "expected_records": 2
+    },
+    "populacao.csv": {
+      "kind": "synthetic",
+      "source": "Cenário sintético SAURU",
+      "expected_records": 2
+    },
+    "estabelecimentos.csv": {
+      "kind": "synthetic",
+      "source": "Cenário sintético SAURU",
+      "period": "2026-06",
+      "expected_records": 2
+    },
+    "leitos_mensal.csv": {
+      "kind": "synthetic",
+      "source": "Cenário sintético SAURU",
+      "expected_records": 12
+    },
+    "internacoes_mensal.csv": {
+      "kind": "synthetic",
+      "source": "Cenário sintético SAURU",
+      "expected_records": 12
+    },
+    "fluxo_pacientes.csv": {
+      "kind": "synthetic",
+      "source": "Cenário sintético SAURU",
+      "expected_records": 2
+    },
+    "srag_semanal.csv": {
+      "kind": "synthetic",
+      "source": "Cenário sintético SAURU",
+      "expected_records": 2
+    }
+  }
+}

@@ -3,8 +3,6 @@
 **/obj
 .dart_tool
 build
-test
-tests
 **/.env
 **/.env.*
 **/appsettings.Development.json

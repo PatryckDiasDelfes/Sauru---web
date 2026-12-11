@@ -1,0 +1,3 @@
+ibge6,ibge7,name,health_region_code,health_region_name,macro_region_code,macro_region_name,latitude,longitude,altitude_m,area_km2,is_capital
+420360,4203600,Campos Novos,42008,Meio Oeste,4217,Meio Oeste,-27.399053,-51.223673,934,1717.697,false
+420900,4209003,Joaçaba,42008,Meio Oeste,4217,Meio Oeste,-27.173945,-51.50669,522,241.637,false

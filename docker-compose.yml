@@ -1,20 +1,21 @@
 services:
   db:
     image: postgres:17-alpine
-    container_name: sauru-db
+    restart: unless-stopped
     environment:
       POSTGRES_DB: sauru
       POSTGRES_USER: sauru
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-sauru_dev}
     ports:
-      - "127.0.0.1:5441:5432"
+      - "127.0.0.1:${SAURU_DB_PORT:-5441}:5432"
     volumes:
       - sauru-data:/var/lib/postgresql/data
-      - ./database/init:/docker-entrypoint-initdb.d:ro
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U sauru -d sauru"]
+      test: ["CMD-SHELL", 'pg_isready -h 127.0.0.1 -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"']
+      start_period: 10s
       interval: 5s
-      retries: 10
+      timeout: 3s
+      retries: 20
     networks:
       - sauru-net
 
@@ -22,13 +23,14 @@ services:
     build:
       context: .
       dockerfile: src/Sauru.Api/Dockerfile
-    container_name: sauru-api
+    restart: unless-stopped
     environment:
       ASPNETCORE_ENVIRONMENT: Production
-      Proxy__TrustedNetworks: "172.33.0.0/24"
-      ConnectionStrings__Sauru: "Host=db;Port=5432;Database=sauru;Username=sauru;Password=${POSTGRES_PASSWORD:-sauru_dev};Search Path=sauru"
+      Proxy__TrustedNetworks: ${SAURU_DOCKER_SUBNET:-172.30.33.0/24}
+      ConnectionStrings__Sauru: "Host=db;Port=5432;Database=sauru;Username=sauru;Search Path=sauru"
+      PGPASSWORD: ${POSTGRES_PASSWORD:-sauru_dev}
       Startup__AutoMigrate: "true"
-      Startup__AutoIngest: "true"
+      Startup__AutoIngest: "${SAURU_AUTO_INGEST:-true}"
       Jwt__Key: ${JWT_KEY:-sauru-local-dev-jwt-signing-key-minimum-32-bytes-2026}
       MANAGER__Login: ${MANAGER_LOGIN:-gestor.regional}
       MANAGER__Email: ${MANAGER_EMAIL:-gestor@saude.sc.gov.br}
@@ -40,12 +42,23 @@ services:
       Sauru__DefaultRegion: ${SAURU_DEFAULT_REGION:-42008}
       Sauru__DefaultMonth: ${SAURU_DEFAULT_MONTH:-2026-06}
     ports:
-      - "127.0.0.1:5080:8080"
+      - "127.0.0.1:${SAURU_API_PORT:-5080}:8080"
     volumes:
-      - ./DADOS/dados:/app/dados:ro
+      - type: bind
+        source: ${SAURU_DATA_PATH:-./DADOS/dados}
+        target: /app/dados
+        read_only: true
+        bind:
+          create_host_path: false
     depends_on:
       db:
         condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "--fail", "--silent", "--show-error", "--max-time", "4", "http://127.0.0.1:8080/health"]
+      start_period: 60s
+      interval: 10s
+      timeout: 5s
+      retries: 24
     networks:
       - sauru-net
 
@@ -53,11 +66,19 @@ services:
     build:
       context: .
       dockerfile: Dockerfile.web
-    container_name: sauru-web
+    restart: unless-stopped
     ports:
-      - "8080:80"
+      - "${SAURU_WEB_BIND:-127.0.0.1}:${SAURU_WEB_PORT:-8080}:80"
     depends_on:
-      - api
+      api:
+        condition: service_healthy
+        restart: true
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1/ && wget -q -O /dev/null http://127.0.0.1/api/health/live"]
+      start_period: 10s
+      interval: 15s
+      timeout: 5s
+      retries: 5
     networks:
       - sauru-net
 
@@ -69,4 +90,4 @@ networks:
     driver: bridge
     ipam:
       config:
-        - subnet: 172.33.0.0/24
+        - subnet: ${SAURU_DOCKER_SUBNET:-172.30.33.0/24}

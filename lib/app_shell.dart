@@ -58,6 +58,16 @@ class _AppShellState extends State<AppShell> {
                             title: 'Nenhum módulo liberado para esta conta',
                             message: 'Solicite ao Gestor Regional a liberação de módulos e Regiões de Saúde (CIR).',
                           )
+                        else if (state.loadingOverview)
+                          const EmptyPanel(
+                            title: 'Carregando recorte',
+                            message: 'Consultando as competências e os indicadores deste recorte.',
+                          )
+                        else if (state.noAvailableMonths && state.page != PageId.data)
+                          const EmptyPanel(
+                            title: 'Sem competências disponíveis',
+                            message: 'Nenhum município desta Região de Saúde tem leitos SUS do tipo escolhido e registros de internação na mesma competência.',
+                          )
                         else
                           _page(state.page),
                       ]),
@@ -141,7 +151,7 @@ class _Sidebar extends StatelessWidget {
                 ),
               ),
               Text(
-                fmtMonthLabel(s.referenceMonth),
+                 s.referenceMonthLabel,
                 style: const TextStyle(color: Colors.white54, fontSize: 11),
               ),
             ]),
@@ -289,16 +299,30 @@ class _Header extends StatelessWidget {
   Widget build(BuildContext context) {
     final s = AppScope.of(context);
     final title = nav.firstWhere((n) => n.id == s.page).label;
-    final pageRegions = s.allowedRegionsForCurrentPage;
-    final availableRegions = pageRegions.isNotEmpty ? pageRegions : s.regions;
+    final regionCodes = s.allowedRegionCodesForModule(AppModules.forPage(s.page));
+    final regionNames = {for (final r in s.regions) r.regionId: r.name};
 
     final regionOptions = [
-      for (final r in availableRegions) SelectOption(r.regionId, '${r.regionId} · ${r.name}'),
-      if (availableRegions.isEmpty) SelectOption(s.selectedRegionId, 'CIR ${s.selectedRegionId}'),
+      for (final code in regionCodes)
+        SelectOption(code, regionNames[code] == null ? 'CIR $code' : '$code · ${regionNames[code]}'),
     ];
     final bedOptions = [
       for (final b in BedTypes.all) SelectOption(b, BedTypes.label(b)),
     ];
+    final monthSelector = SelectDropdown(
+      dropdownKey: const Key('reference_month_selector'),
+      label: 'Competência',
+      value: s.referenceMonth,
+      options: [for (final month in s.availableMonths) SelectOption(month, fmtMonthLabel(month))],
+      hint: s.loadingOverview
+          ? 'Consultando…'
+          : s.noAvailableMonths
+          ? 'Sem competências'
+          : 'Indisponível',
+      onChanged: s.setReferenceMonth,
+      compact: true,
+      expand: !wide,
+    );
 
     return Container(
       width: double.infinity,
@@ -319,7 +343,7 @@ class _Header extends StatelessWidget {
                     spacing: 8,
                     runSpacing: 8,
                     alignment: WrapAlignment.end,
-                    crossAxisAlignment: WrapCrossAlignment.center,
+                     crossAxisAlignment: WrapCrossAlignment.end,
                     children: [
                       SelectDropdown(
                         dropdownKey: const Key('region_selector'),
@@ -335,6 +359,7 @@ class _Header extends StatelessWidget {
                         onChanged: s.setBedType,
                         compact: true,
                       ),
+                       monthSelector,
                       if (s.canUseAssistant)
                         FilledButton.icon(
                           key: const Key('open_agent_drawer_button'),
@@ -404,21 +429,17 @@ class _Header extends StatelessWidget {
                     ),
                 ]),
                 const SizedBox(height: 6),
-                Row(children: [
+                 SelectDropdown(
+                   dropdownKey: const Key('region_selector'),
+                   value: s.selectedRegionId,
+                   options: regionOptions,
+                   onChanged: s.selectRegion,
+                   compact: true,
+                   expand: true,
+                 ),
+                 const SizedBox(height: 6),
+                 Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
                   Expanded(
-                    flex: 3,
-                    child: SelectDropdown(
-                      dropdownKey: const Key('region_selector'),
-                      value: s.selectedRegionId,
-                      options: regionOptions,
-                      onChanged: s.selectRegion,
-                      compact: true,
-                      expand: true,
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    flex: 2,
                     child: SelectDropdown(
                       dropdownKey: const Key('bed_type_selector'),
                       value: s.bedType,
@@ -428,6 +449,8 @@ class _Header extends StatelessWidget {
                       expand: true,
                     ),
                   ),
+                   const SizedBox(width: 8),
+                   Expanded(child: monthSelector),
                 ]),
               ]),
       ),

@@ -41,6 +41,8 @@ public class SimulationService(
     private string DefaultBedType => _configuration["Sauru:DefaultBedType"] ?? BedTypes.AdultIcu;
     private string DefaultMonth => _configuration["Sauru:DefaultMonth"] ?? "2026-06";
 
+    private const string SimulationSource = "Simulação SAURU (CNES + SIH/SUS)";
+
     public async Task<IReadOnlyList<ReceiverMunicipalityDto>> GetReceiversAsync(
         string originMunicipalityId,
         string? bedType = null,
@@ -53,71 +55,68 @@ public class SimulationService(
 
         var effectiveBedType = OccupancyCalculator.NormalizeBedType(bedType, DefaultBedType);
         var effectiveMonth = OccupancyCalculator.NormalizeReferenceMonth(month, DefaultMonth);
-        var daysInMonth = OccupancyCalculator.GetDaysInReferenceMonth(effectiveMonth);
 
         var origin = await _repository.GetMunicipalitySnapshotAsync(trimmedOrigin, effectiveBedType, effectiveMonth, ct)
             ?? throw new NotFoundException($"Município de origem '{trimmedOrigin}' não encontrado.");
 
         var regionSnapshots = await _repository.GetRegionMunicipalitySnapshotsAsync(
             origin.HealthRegionCode, effectiveBedType, effectiveMonth, ct);
+        var projections = await _repository.GetBedDayForecastsAsync(
+            regionSnapshots.Select(row => row.Ibge6).ToArray(), effectiveBedType, effectiveMonth, ct);
 
-        var candidatesRows = regionSnapshots
-            .Where(s => !string.Equals(s.Ibge6, origin.Ibge6, StringComparison.OrdinalIgnoreCase) && s.TotalBeds > 0)
+        return await BuildReceiverSuggestionsAsync(
+            _repository, origin, regionSnapshots, projections, effectiveBedType, effectiveMonth, ct);
+    }
+
+    internal static async Task<IReadOnlyList<ReceiverMunicipalityDto>> BuildReceiverSuggestionsAsync(
+        HealthRepository repository,
+        MunicipalitySnapshotRow origin,
+        IReadOnlyList<MunicipalitySnapshotRow> regionSnapshots,
+        IReadOnlyDictionary<string, BedDayForecastDto> projections,
+        string bedType,
+        string referenceMonth,
+        CancellationToken ct)
+    {
+        if (!projections.ContainsKey(origin.Ibge6)) return [];
+
+        var candidateRows = regionSnapshots
+            .Where(row => row.Ibge6 != origin.Ibge6 && projections.ContainsKey(row.Ibge6))
             .ToList();
+        if (candidateRows.Count == 0) return [];
 
-        if (candidatesRows.Count == 0)
-            return [];
-
-        var candidateIbges = candidatesRows.Select(c => c.Ibge6).ToArray();
-        var flowWindowStart = ForecastService.AddMonths(effectiveMonth, -2);
-
-        var hospitalsTask = _repository.GetHospitalsForMunicipalitiesAsync(candidateIbges, effectiveBedType, effectiveMonth, ct);
-        var relationsTask = _repository.GetReceiverRelationsAsync(origin.Ibge6, candidateIbges, effectiveMonth, flowWindowStart, ct);
-
+        var candidateIbges = candidateRows.Select(row => row.Ibge6).ToArray();
+        var flowWindowStart = ForecastService.AddMonths(referenceMonth, -2);
+        var hospitalsTask = repository.GetHospitalsForMunicipalitiesAsync(candidateIbges, bedType, referenceMonth, ct);
+        var relationsTask = repository.GetReceiverRelationsAsync(
+            origin.Ibge6, candidateIbges, referenceMonth, flowWindowStart, ct);
         await Task.WhenAll(hospitalsTask, relationsTask);
 
         var primaryHospitalByIbge = hospitalsTask.Result
-            .GroupBy(h => h.Ibge6, StringComparer.OrdinalIgnoreCase)
-            .ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
+            .GroupBy(h => h.Ibge6, StringComparer.Ordinal)
+            .ToDictionary(group => group.Key, group => group.First(), StringComparer.Ordinal);
+        var daysInMonth = OccupancyCalculator.GetDaysInReferenceMonth(referenceMonth);
 
-        var candidates = candidatesRows.Select(row =>
+        var candidates = candidateRows.Select(row =>
         {
-            var (occ, hasAdj) = HealthRepository.ComputeEffectiveOccupied(
-                row.TotalBeds, row.NonIcuTotalBeds, row.PatientDays, row.IcuDays,
-                row.ApprovedOutgoingBeds, row.ApprovedIncomingBeds, effectiveBedType, daysInMonth);
-
-            var indicator = OccupancyCalculator.BuildIndicator(
-                effectiveBedType, occ, row.TotalBeds, source: "CNES + SIH/SUS", simulated: hasAdj);
-
             var relation = relationsTask.Result.GetValueOrDefault(row.Ibge6);
             var distanceKm = relation?.DistanceKm ?? OccupancyCalculator.CalculateHaversineKm(
                 origin.Latitude, origin.Longitude, row.Latitude, row.Longitude);
-
-            var historicalFlow = relation is null
-                ? 0
-                : relation.CurrentMonthFlow > 0
-                    ? relation.CurrentMonthFlow
-                    : (int)Math.Round(relation.RecentAvgFlow, MidpointRounding.AwayFromZero);
-
-            var primaryHospital = primaryHospitalByIbge.GetValueOrDefault(row.Ibge6);
-
+            var hospital = primaryHospitalByIbge.GetValueOrDefault(row.Ibge6);
             return new ReceiverCandidate(
                 MunicipalityId: row.Ibge6,
                 IbgeCode: row.Ibge6,
                 MunicipalityName: row.Name,
                 HealthRegionId: row.HealthRegionCode,
-                HospitalCnes: primaryHospital?.Cnes,
-                HospitalName: primaryHospital?.HospitalName,
+                HospitalCnes: hospital?.Cnes,
+                HospitalName: hospital?.HospitalName,
                 DistanceKm: distanceKm,
-                HistoricalMonthlyFlow: historicalFlow,
-                CurrentIndicator: indicator);
+                HistoricalMonthlyFlow: relation?.RecentAvgFlow ?? 0,
+                CurrentIndicator: row.BuildOccupancyIndicator(bedType, daysInMonth),
+                ProjectedDemand: projections[row.Ibge6],
+                HasFlowHistory: relation?.HasFlowHistory == true);
         });
 
-        return OccupancyCalculator.SelectReceivers(
-            origin.Ibge6,
-            origin.HealthRegionCode,
-            effectiveBedType,
-            candidates);
+        return OccupancyCalculator.SelectReceivers(origin.Ibge6, origin.HealthRegionCode, bedType, candidates);
     }
 
     public async Task<TransferSimulationResponse> SimulateTransferAsync(
@@ -137,72 +136,43 @@ public class SimulationService(
         var originTask = _repository.GetMunicipalitySnapshotAsync(originId, effectiveBedType, effectiveMonth, ct);
         var destinationTask = _repository.GetMunicipalitySnapshotAsync(destinationId, effectiveBedType, effectiveMonth, ct);
         var distanceTask = _repository.GetDistanceKmAsync(originId, destinationId, ct);
-
-        await Task.WhenAll(originTask, destinationTask, distanceTask);
+        var projectionsTask = _repository.GetBedDayForecastsAsync(
+            [originId, destinationId], effectiveBedType, effectiveMonth, ct);
+        await Task.WhenAll(originTask, destinationTask, distanceTask, projectionsTask);
 
         var origin = originTask.Result
             ?? throw new NotFoundException($"Município de origem '{originId}' não encontrado.");
         var destination = destinationTask.Result
             ?? throw new NotFoundException($"Município de destino '{destinationId}' não encontrado.");
 
-        var (originOcc, originAdj) = HealthRepository.ComputeEffectiveOccupied(
-            origin.TotalBeds, origin.NonIcuTotalBeds, origin.PatientDays, origin.IcuDays,
-            origin.ApprovedOutgoingBeds, origin.ApprovedIncomingBeds, effectiveBedType, daysInMonth);
+        HealthRepository.EnsureSameHealthRegion(origin, destination);
 
-        var (destOcc, destAdj) = HealthRepository.ComputeEffectiveOccupied(
-            destination.TotalBeds, destination.NonIcuTotalBeds, destination.PatientDays, destination.IcuDays,
-            destination.ApprovedOutgoingBeds, destination.ApprovedIncomingBeds, effectiveBedType, daysInMonth);
-
-        var originBefore = OccupancyCalculator.BuildIndicator(
-            effectiveBedType, originOcc, origin.TotalBeds, source: "CNES + SIH/SUS", simulated: originAdj);
-        var destBefore = OccupancyCalculator.BuildIndicator(
-            effectiveBedType, destOcc, destination.TotalBeds, source: "CNES + SIH/SUS", simulated: destAdj);
-
-        var distanceKm = string.Equals(origin.Ibge6, destination.Ibge6, StringComparison.OrdinalIgnoreCase)
+        var sameCity = origin.Ibge6 == destination.Ibge6;
+        var distanceKm = sameCity
             ? 0.0
-            : Math.Round(
-                distanceTask.Result ?? OccupancyCalculator.CalculateHaversineKm(
-                    origin.Latitude, origin.Longitude, destination.Latitude, destination.Longitude),
-                1,
-                MidpointRounding.AwayFromZero);
+            : Math.Round(distanceTask.Result ?? OccupancyCalculator.CalculateHaversineKm(
+                origin.Latitude, origin.Longitude, destination.Latitude, destination.Longitude),
+                1, MidpointRounding.AwayFromZero);
+        var evaluation = sameCity
+            ? new ProjectedTransferEvaluation(false, "Origem e destino devem ser municípios distintos.", null)
+            : OccupancyCalculator.EvaluateProjectedTransfer(
+                projectionsTask.Result.GetValueOrDefault(origin.Ibge6),
+                projectionsTask.Result.GetValueOrDefault(destination.Ibge6),
+                request.BedCount);
 
-        if (string.Equals(origin.Ibge6, destination.Ibge6, StringComparison.OrdinalIgnoreCase))
-        {
-            const string sameCityReason = "Origem e destino devem ser municípios distintos.";
-            return new TransferSimulationResponse(
-                Feasible: false,
-                BlockReason: sameCityReason,
-                OriginId: origin.Ibge6,
-                OriginName: origin.Name,
-                DestinationId: destination.Ibge6,
-                DestinationName: destination.Name,
-                BedType: effectiveBedType,
-                ReferenceMonth: effectiveMonth,
-                BedCount: request.BedCount,
-                DistanceKm: 0.0,
-                OriginBefore: originBefore,
-                OriginAfter: OccupancyCalculator.BuildIndicator(effectiveBedType, originBefore.OccupiedBeds, originBefore.TotalBeds, "Simulação SAURU (CNES + SIH/SUS)", simulated: true),
-                DestinationBefore: destBefore,
-                DestinationAfter: OccupancyCalculator.BuildIndicator(effectiveBedType, destBefore.OccupiedBeds, destBefore.TotalBeds, "Simulação SAURU (CNES + SIH/SUS)", simulated: true),
-                Rationale: sameCityReason,
-                Source: "Simulação SAURU (CNES + SIH/SUS)",
-                Simulated: true);
-        }
+        var originBefore = origin.BuildOccupancyIndicator(effectiveBedType, daysInMonth);
+        var destinationBefore = destination.BuildOccupancyIndicator(effectiveBedType, daysInMonth);
+        var referenceEvaluation = evaluation.Window is not null
+            ? OccupancyCalculator.EvaluateTransfer(originBefore, destinationBefore, request.BedCount)
+            : null;
 
-        var evaluation = OccupancyCalculator.EvaluateTransfer(originBefore, destBefore, request.BedCount);
-
-        var rationale = evaluation.Feasible
-            ? string.Format(
-                PtBr,
-                "Transferência viável (simulação): {0} reduz de {1:0.0}% para {2:0.0}% ({3}), enquanto {4} passa de {5:0.0}% para {6:0.0}% (mantido abaixo do limite crítico de 85,0%; distância em linha reta de {7:0.0} km).",
-                origin.Name,
-                evaluation.OriginBefore.OccupancyRate,
-                evaluation.OriginAfter.OccupancyRate,
-                evaluation.OriginAfter.Status,
-                destination.Name,
-                evaluation.DestinationBefore.OccupancyRate,
-                evaluation.DestinationAfter.OccupancyRate,
-                distanceKm)
+        var window = evaluation.Window;
+        var rationale = evaluation.Feasible && window is not null
+            ? string.Format(PtBr,
+                "Na janela de {0:dd/MM/yyyy} a {1:dd/MM/yyyy}, o remanejamento de {2} leitos-dia altera a pressão da origem de {3:0.0}% para {4:0.0}% e a do destino de {5:0.0}% para {6:0.0}%.",
+                window.OriginBefore.WindowStart, window.OriginBefore.WindowEnd, window.TransferredBedDays,
+                window.OriginBefore.PressurePercent, window.OriginAfter.PressurePercent,
+                window.DestinationBefore.PressurePercent, window.DestinationAfter.PressurePercent)
             : evaluation.BlockReason!;
 
         return new TransferSimulationResponse(
@@ -216,13 +186,14 @@ public class SimulationService(
             ReferenceMonth: effectiveMonth,
             BedCount: request.BedCount,
             DistanceKm: distanceKm,
-            OriginBefore: evaluation.OriginBefore,
-            OriginAfter: evaluation.OriginAfter,
-            DestinationBefore: evaluation.DestinationBefore,
-            DestinationAfter: evaluation.DestinationAfter,
+            OriginBefore: originBefore,
+            OriginAfter: referenceEvaluation?.OriginAfter ?? originBefore with { Source = SimulationSource, Simulated = true },
+            DestinationBefore: destinationBefore,
+            DestinationAfter: referenceEvaluation?.DestinationAfter ?? destinationBefore with { Source = SimulationSource, Simulated = true },
             Rationale: rationale,
-            Source: "Simulação SAURU (CNES + SIH/SUS)",
-            Simulated: true);
+            Source: SimulationSource,
+            Simulated: true,
+            ProjectedWindow: window) { UsesProjectedWindow = true };
     }
 
     public async Task<TransferDecisionRecordDto> RecordDecisionAsync(

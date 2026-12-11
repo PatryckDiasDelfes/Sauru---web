@@ -19,4 +19,7 @@ web/
 debug.log
 
 # Large local DATASUS/IBGE CSV kit (mounted via Docker volume at runtime)
-DADOS/
+/DADOS/*
+!/DADOS/dados/
+/DADOS/dados/*
+!/DADOS/dados/.gitkeep

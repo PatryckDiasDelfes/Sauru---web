@@ -16,11 +16,11 @@ RN-05 Previsão. Internações por município para os próximos 7 dias, pela mé
 
 RN-06 Alerta. Hospital com ocupação atual ou prevista em Crítico aparece no topo do painel como alerta.
 
-RN-07 Sugestão. Para cada alerta, o sistema lista até 3 hospitais da mesma região de saúde, com o mesmo tipo de leito e status Normal, do mais perto ao mais longe (distância em linha reta).
+RN-07 Sugestão. O sistema lista até três municípios da mesma CIR, com o mesmo tipo de leito, pressão projetada em faixa Normal e folga para pelo menos um leito equivalente. A ordem usa a média observada do fluxo da origem para o destino nas três competências consultadas. A distância e a pressão projetada desempatarão pares com a mesma média. Pares sem registros de fluxo continuam elegíveis e têm a ausência de histórico indicada.
 
-RN-08 Limite do destino. Um hospital só entra como destino se continuar abaixo de 85% depois de receber os pacientes.
+RN-08 Limite do destino. O município receptor precisa permanecer abaixo de 85% da capacidade em leitos-dia após o remanejamento na janela projetada.
 
-RN-09 Decisão. O gestor aprova ou recusa cada sugestão. Aprovada, a ocupação dos dois hospitais é atualizada. Nada acontece sem esse clique.
+RN-09 Decisão. O gestor aprova ou recusa a simulação. Cada leito equivalente remanejado representa um leito-dia por dia da janela. A aprovação revalida a operação e atualiza a pressão projetada na origem e no destino. A recusa fica registrada para consulta.
 
 RN-10 Dados. Nenhum dado de paciente, só números agregados. Todo número mostra a fonte (CNES, SIH/SUS, IBGE) e dado simulado aparece marcado como "simulado".
 

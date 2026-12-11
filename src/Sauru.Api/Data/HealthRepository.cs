@@ -24,7 +24,18 @@ public sealed record MunicipalitySnapshotRow(
     int PatientDays,
     int IcuDays,
     int ApprovedOutgoingBeds,
-    int ApprovedIncomingBeds);
+    int ApprovedIncomingBeds,
+    bool HasAdmissionData)
+{
+    public BedOccupancyIndicatorDto BuildOccupancyIndicator(string bedType, int daysInMonth)
+    {
+        var (occupied, adjusted) = HealthRepository.ComputeEffectiveOccupied(
+            TotalBeds, NonIcuTotalBeds, PatientDays, IcuDays,
+            ApprovedOutgoingBeds, ApprovedIncomingBeds, bedType, daysInMonth);
+        return OccupancyCalculator.BuildIndicator(
+            bedType, occupied, TotalBeds, simulated: adjusted, hasOccupancyData: HasAdmissionData);
+    }
+}
 
 public sealed record HospitalBedRow(
     string Ibge6,
@@ -54,13 +65,14 @@ public sealed record MacroMunicipalityOccupancyRow(
     int PatientDays,
     int IcuDays,
     int ApprovedOutgoingBeds,
-    int ApprovedIncomingBeds);
+    int ApprovedIncomingBeds,
+    bool HasAdmissionData);
 
 public sealed record ReceiverRelationRow(
     string DestinationIbge6,
     double? DistanceKm,
-    int CurrentMonthFlow,
-    double RecentAvgFlow);
+    double RecentAvgFlow,
+    bool HasFlowHistory);
 
 public sealed record DemandChapterRow(
     string Chapter,
@@ -73,7 +85,10 @@ public sealed record IngestionLogRow(
     string PeriodLabel,
     long RecordCount,
     string Status,
-    DateTime LoadedAt);
+    DateTime LoadedAt,
+    string LoadKind,
+    string? SourceReference,
+    long? ExpectedRecordCount);
 
 public sealed record DecisionInsertParams(
     string HealthRegionCode,
@@ -105,10 +120,20 @@ public class HealthRepository(NpgsqlDataSource dataSource)
 
     private readonly NpgsqlDataSource _dataSource = dataSource;
 
+    private sealed record MonthlyBedDayRow(
+        string Ibge6, string ReferenceMonth, int ReferenceBeds, int FamilyBeds,
+        long PatientDays, long IcuDays, long NetProjectedBeds);
+
     private static string GetBedFilterClause(string bedType, string alias = "mb") =>
         bedType == BedTypes.AdultIcu
             ? $"{alias}.bed_type_code = ANY(@icuCodes)"
             : $"{alias}.bed_group_code = '{OccupancyCalculator.ClinicalBedGroupCode}'";
+
+    internal static void EnsureSameHealthRegion(MunicipalitySnapshotRow origin, MunicipalitySnapshotRow destination)
+    {
+        if (!string.Equals(origin.HealthRegionCode, destination.HealthRegionCode, StringComparison.OrdinalIgnoreCase))
+            throw new BusinessRuleException("Origem e destino devem pertencer à mesma Região de Saúde.");
+    }
 
     public static (int EffectiveOccupied, bool HasApprovedAdjustment) ComputeEffectiveOccupied(
         int totalBeds,
@@ -124,19 +149,9 @@ public class HealthRepository(NpgsqlDataSource dataSource)
             return (0, false);
 
         var safeDays = daysInMonth > 0 ? daysInMonth : 30;
-        int rawBaseOccupied;
-        if (bedType == BedTypes.AdultIcu)
-        {
-            rawBaseOccupied = (int)Math.Round(icuDays / (double)safeDays, MidpointRounding.AwayFromZero);
-        }
-        else
-        {
-            var nonIcuDays = Math.Max(0, patientDays - icuDays);
-            var clinicalShare = nonIcuTotalBeds > 0
-                ? Math.Min(1.0, totalBeds / (double)nonIcuTotalBeds)
-                : 1.0;
-            rawBaseOccupied = (int)Math.Round((nonIcuDays * clinicalShare) / safeDays, MidpointRounding.AwayFromZero);
-        }
+        var familyBeds = bedType == BedTypes.AdultIcu ? totalBeds : nonIcuTotalBeds;
+        var bedDays = OccupancyCalculator.EstimateBedDays(bedType, patientDays, icuDays, totalBeds, familyBeds);
+        var rawBaseOccupied = (int)Math.Round(bedDays / safeDays, MidpointRounding.AwayFromZero);
 
         var clampedBase = Math.Clamp(rawBaseOccupied, 0, totalBeds);
         var effectiveOccupied = Math.Clamp(clampedBase - approvedOutgoingBeds + approvedIncomingBeds, 0, totalBeds);
@@ -206,6 +221,35 @@ public class HealthRepository(NpgsqlDataSource dataSource)
                 new { month, icuCodes = OccupancyCalculator.AdultIcuBedTypeCodes },
                 cancellationToken: ct));
 
+        return rows.ToList();
+    }
+
+    public async Task<IReadOnlyList<string>> GetAvailableMonthsAsync(
+        string regionId,
+        string bedType,
+        CancellationToken ct = default)
+    {
+        var bedFilter = GetBedFilterClause(bedType);
+        var sql = $"""
+            SELECT DISTINCT TRIM(b.reference_month) AS reference_month
+              FROM (
+                    SELECT mb.reference_month, mb.ibge6
+                      FROM sauru.monthly_bed mb
+                      JOIN sauru.municipality m ON m.ibge6 = mb.ibge6
+                     WHERE m.health_region_code = @regionId AND ({bedFilter})
+                     GROUP BY mb.reference_month, mb.ibge6
+                    HAVING SUM(mb.sus_beds) > 0
+                   ) b
+             WHERE EXISTS (
+                   SELECT 1 FROM sauru.monthly_admission a
+                    WHERE a.reference_month = b.reference_month AND a.ibge6 = b.ibge6
+                   )
+             ORDER BY reference_month DESC
+            """;
+
+        await using var conn = await _dataSource.OpenConnectionAsync(ct);
+        var rows = await conn.QueryAsync<string>(new CommandDefinition(
+            sql, new { regionId, icuCodes = OccupancyCalculator.AdultIcuBedTypeCodes }, cancellationToken: ct));
         return rows.ToList();
     }
 
@@ -335,7 +379,8 @@ public class HealthRepository(NpgsqlDataSource dataSource)
                    COALESCE(a.patient_days, 0)::int AS PatientDays,
                    COALESCE(a.icu_days, 0)::int AS IcuDays,
                    COALESCE(dout.outgoing_beds, 0)::int AS ApprovedOutgoingBeds,
-                   COALESCE(din.incoming_beds, 0)::int AS ApprovedIncomingBeds
+                   COALESCE(din.incoming_beds, 0)::int AS ApprovedIncomingBeds,
+                   (a.ibge6 IS NOT NULL) AS HasAdmissionData
               FROM sauru.municipality m
               LEFT JOIN (
                     SELECT mb.ibge6,
@@ -361,6 +406,7 @@ public class HealthRepository(NpgsqlDataSource dataSource)
                      WHERE td.reference_month = @month
                        AND td.bed_type = @bedType
                        AND td.status = 'approved'
+                       AND td.forecast_month IS NULL
                      GROUP BY td.origin_ibge6
                    ) dout ON dout.ibge6 = m.ibge6
               LEFT JOIN (
@@ -370,6 +416,7 @@ public class HealthRepository(NpgsqlDataSource dataSource)
                      WHERE td.reference_month = @month
                        AND td.bed_type = @bedType
                        AND td.status = 'approved'
+                       AND td.forecast_month IS NULL
                      GROUP BY td.destination_ibge6
                    ) din ON din.ibge6 = m.ibge6
              WHERE {whereClause}
@@ -487,6 +534,98 @@ public class HealthRepository(NpgsqlDataSource dataSource)
         return rows.ToList();
     }
 
+    public async Task<IReadOnlyDictionary<string, BedDayForecastDto>> GetBedDayForecastsAsync(
+        IReadOnlyCollection<string> ibgeCodes,
+        string bedType,
+        string referenceMonth,
+        CancellationToken ct = default)
+    {
+        await using var conn = await _dataSource.OpenConnectionAsync(ct);
+        return await QueryBedDayForecastsAsync(conn, null, ibgeCodes, bedType, referenceMonth, ct);
+    }
+
+    private static async Task<IReadOnlyDictionary<string, BedDayForecastDto>> QueryBedDayForecastsAsync(
+        NpgsqlConnection conn,
+        NpgsqlTransaction? tx,
+        IReadOnlyCollection<string> ibgeCodes,
+        string bedType,
+        string referenceMonth,
+        CancellationToken ct)
+    {
+        var forecasts = new Dictionary<string, BedDayForecastDto>(StringComparer.Ordinal);
+        if (ibgeCodes.Count == 0) return forecasts;
+
+        var reference = OccupancyCalculator.GetReferenceMonthStart(referenceMonth);
+        var firstMonth = reference.AddMonths(1 - 12 * OccupancyCalculator.SeasonalHistoryYears)
+            .ToString("yyyy-MM", CultureInfo.InvariantCulture);
+        var forecastMonth = reference.AddMonths(1).ToString("yyyy-MM", CultureInfo.InvariantCulture);
+        var bedFilter = GetBedFilterClause(bedType);
+        var familyFilter = bedType == BedTypes.AdultIcu
+            ? $"({bedFilter}) OR bt.description ~* '(^|[^[:alpha:]])UTI([^[:alpha:]]|$)|UNIDADE DE TERAPIA INTENSIVA'"
+            : "mb.bed_group_code NOT IN ('3', '7')";
+        var sql = $"""
+            WITH beds AS (
+                SELECT mb.ibge6, mb.reference_month,
+                       SUM(mb.sus_beds) FILTER (WHERE {bedFilter})::int AS reference_beds,
+                       SUM(mb.sus_beds) FILTER (WHERE {familyFilter})::int AS family_beds
+                  FROM sauru.monthly_bed mb
+                  LEFT JOIN sauru.bed_type_ref bt ON bt.bed_type_code = mb.bed_type_code
+                 WHERE mb.ibge6 = ANY(@ibgeCodes)
+                   AND mb.reference_month BETWEEN @firstMonth AND @referenceMonth
+                 GROUP BY mb.ibge6, mb.reference_month
+            ), admissions AS (
+                SELECT ma.ibge6, ma.reference_month, SUM(ma.patient_days) AS patient_days, SUM(ma.icu_days) AS icu_days
+                  FROM sauru.monthly_admission ma
+                 WHERE ma.ibge6 = ANY(@ibgeCodes)
+                   AND ma.reference_month BETWEEN @firstMonth AND @referenceMonth
+                 GROUP BY ma.ibge6, ma.reference_month
+            ), approved AS (
+                SELECT direction.ibge6, SUM(direction.bed_delta)::bigint AS net_beds
+                  FROM sauru.transfer_decision td
+                  CROSS JOIN LATERAL (VALUES
+                      (td.origin_ibge6, -td.bed_count::bigint),
+                      (td.destination_ibge6, td.bed_count::bigint)
+                  ) AS direction(ibge6, bed_delta)
+                 WHERE td.reference_month = @referenceMonth
+                   AND td.forecast_month = @forecastMonth
+                   AND td.bed_type = @bedType
+                   AND td.status = 'approved'
+                   AND direction.ibge6 = ANY(@ibgeCodes)
+                 GROUP BY direction.ibge6
+            )
+            SELECT TRIM(b.ibge6) AS Ibge6,
+                   TRIM(b.reference_month) AS ReferenceMonth,
+                   b.reference_beds AS ReferenceBeds,
+                   COALESCE(b.family_beds, 0) AS FamilyBeds,
+                   a.patient_days AS PatientDays,
+                   a.icu_days AS IcuDays,
+                   COALESCE(p.net_beds, 0) AS NetProjectedBeds
+              FROM beds b
+              JOIN admissions a ON a.ibge6 = b.ibge6 AND a.reference_month = b.reference_month
+              LEFT JOIN approved p ON p.ibge6 = b.ibge6
+             WHERE b.reference_beds > 0
+            """;
+
+        var rows = await conn.QueryAsync<MonthlyBedDayRow>(new CommandDefinition(
+            sql, new { ibgeCodes = ibgeCodes.ToArray(), firstMonth, referenceMonth, forecastMonth, bedType, icuCodes = OccupancyCalculator.AdultIcuBedTypeCodes },
+            transaction: tx, cancellationToken: ct));
+
+        foreach (var municipality in rows.GroupBy(row => row.Ibge6))
+        {
+            var history = municipality.Select(row => new MonthlyBedDayObservation(
+                OccupancyCalculator.GetReferenceMonthStart(row.ReferenceMonth),
+                row.ReferenceBeds,
+                OccupancyCalculator.EstimateBedDays(
+                    bedType, row.PatientDays, row.IcuDays, row.ReferenceBeds, row.FamilyBeds))).ToArray();
+            var projection = OccupancyCalculator.ForecastNextMonth(reference, history);
+            if (projection is not null)
+                forecasts.Add(municipality.Key, OccupancyCalculator.ApplyProjectedBedAdjustment(
+                    projection, municipality.First().NetProjectedBeds));
+        }
+
+        return forecasts;
+    }
+
     public async Task<IReadOnlyList<MonthlyBedPointRow>> GetRegionBedSeriesAsync(
         string regionId,
         string bedType,
@@ -540,7 +679,8 @@ public class HealthRepository(NpgsqlDataSource dataSource)
                    COALESCE(a.patient_days, 0)::int AS PatientDays,
                    COALESCE(a.icu_days, 0)::int AS IcuDays,
                    COALESCE(dout.outgoing_beds, 0)::int AS ApprovedOutgoingBeds,
-                   COALESCE(din.incoming_beds, 0)::int AS ApprovedIncomingBeds
+                   COALESCE(din.incoming_beds, 0)::int AS ApprovedIncomingBeds,
+                   (a.ibge6 IS NOT NULL) AS HasAdmissionData
               FROM sauru.municipality m
               JOIN (
                     SELECT mb.ibge6,
@@ -566,6 +706,7 @@ public class HealthRepository(NpgsqlDataSource dataSource)
                      WHERE td.reference_month = @month
                        AND td.bed_type = @bedType
                        AND td.status = 'approved'
+                       AND td.forecast_month IS NULL
                      GROUP BY td.origin_ibge6
                    ) dout ON dout.ibge6 = m.ibge6
               LEFT JOIN (
@@ -575,6 +716,7 @@ public class HealthRepository(NpgsqlDataSource dataSource)
                      WHERE td.reference_month = @month
                        AND td.bed_type = @bedType
                        AND td.status = 'approved'
+                       AND td.forecast_month IS NULL
                      GROUP BY td.destination_ibge6
                    ) din ON din.ibge6 = m.ibge6
             """;
@@ -652,15 +794,14 @@ public class HealthRepository(NpgsqlDataSource dataSource)
         const string sql = """
             SELECT TRIM(c.ibge6) AS DestinationIbge6,
                    d.distance_km AS DistanceKm,
-                   COALESCE(f.current_month_flow, 0)::int AS CurrentMonthFlow,
-                   COALESCE(f.recent_avg_flow, 0.0)::double precision AS RecentAvgFlow
+                   COALESCE(f.recent_avg_flow, 0.0)::double precision AS RecentAvgFlow,
+                   (f.dest_ibge6 IS NOT NULL) AS HasFlowHistory
               FROM unnest(@candidates) AS c(ibge6)
               LEFT JOIN sauru.municipality_distance d
                 ON d.origin_ibge6 = @originIbge6
                AND d.destination_ibge6 = c.ibge6
               LEFT JOIN (
                     SELECT pf.hospitalization_ibge6 AS dest_ibge6,
-                           SUM(CASE WHEN pf.reference_month = @referenceMonth THEN pf.admissions ELSE 0 END)::int AS current_month_flow,
                            AVG(pf.admissions)::double precision AS recent_avg_flow
                       FROM sauru.patient_flow pf
                      WHERE pf.residence_ibge6 = @originIbge6
@@ -732,11 +873,12 @@ public class HealthRepository(NpgsqlDataSource dataSource)
                 transaction: tx,
                 cancellationToken: ct));
 
+        var pair = new[] { input.OriginIbge6, input.DestinationIbge6 };
         var snapshots = await QueryMunicipalitySnapshotsAsync(
             conn,
             tx,
             whereClause: "m.ibge6 = ANY(@pair)",
-            extraParam: new { pair = new[] { input.OriginIbge6, input.DestinationIbge6 } },
+            extraParam: new { pair },
             bedType: input.BedType,
             month: input.ReferenceMonth,
             ct: ct);
@@ -746,25 +888,27 @@ public class HealthRepository(NpgsqlDataSource dataSource)
         var destination = snapshots.FirstOrDefault(m => string.Equals(m.Ibge6, input.DestinationIbge6, StringComparison.OrdinalIgnoreCase))
             ?? throw new NotFoundException($"Município de destino '{input.DestinationIbge6}' não encontrado.");
 
-        var (originOcc, originAdj) = ComputeEffectiveOccupied(
-            origin.TotalBeds, origin.NonIcuTotalBeds, origin.PatientDays, origin.IcuDays,
-            origin.ApprovedOutgoingBeds, origin.ApprovedIncomingBeds, input.BedType, daysInMonth);
-        var (destOcc, destAdj) = ComputeEffectiveOccupied(
-            destination.TotalBeds, destination.NonIcuTotalBeds, destination.PatientDays, destination.IcuDays,
-            destination.ApprovedOutgoingBeds, destination.ApprovedIncomingBeds, input.BedType, daysInMonth);
+        EnsureSameHealthRegion(origin, destination);
 
-        var originBefore = OccupancyCalculator.BuildIndicator(
-            input.BedType, originOcc, origin.TotalBeds, simulated: originAdj);
-        var destBefore = OccupancyCalculator.BuildIndicator(
-            input.BedType, destOcc, destination.TotalBeds, simulated: destAdj);
-
-        var evaluation = OccupancyCalculator.EvaluateTransfer(originBefore, destBefore, input.BedCount);
+        var projections = await QueryBedDayForecastsAsync(conn, tx, pair, input.BedType, input.ReferenceMonth, ct);
+        var evaluation = OccupancyCalculator.EvaluateProjectedTransfer(
+            projections.GetValueOrDefault(origin.Ibge6),
+            projections.GetValueOrDefault(destination.Ibge6),
+            input.BedCount);
 
         if (string.Equals(input.NormalizedStatus, "approved", StringComparison.Ordinal) && !evaluation.Feasible)
         {
             throw new BusinessRuleException(
                 evaluation.BlockReason ?? "Transferência bloqueada pelas regras de segurança operacional (RN-08).");
         }
+
+        var window = evaluation.Window;
+        var referenceEvaluation = window is null
+            ? OccupancyCalculator.EvaluateTransfer(
+                origin.BuildOccupancyIndicator(input.BedType, daysInMonth),
+                destination.BuildOccupancyIndicator(input.BedType, daysInMonth),
+                input.BedCount)
+            : null;
 
         var hospitals = await QueryHospitalsAsync(
             conn,
@@ -802,7 +946,8 @@ public class HealthRepository(NpgsqlDataSource dataSource)
                 distance_km,
                 decided_by_user_id,
                 note,
-                simulated
+                simulated,
+                forecast_month
             )
             VALUES (
                 @healthRegionCode,
@@ -823,7 +968,8 @@ public class HealthRepository(NpgsqlDataSource dataSource)
                 @distanceKm,
                 @decidedByUserId,
                 @note,
-                TRUE
+                TRUE,
+                @forecastMonth
             )
             RETURNING
                 id                      AS Id,
@@ -845,7 +991,8 @@ public class HealthRepository(NpgsqlDataSource dataSource)
                 distance_km             AS DistanceKm,
                 decided_at              AS DecidedAt,
                 note                    AS Note,
-                simulated               AS Simulated
+                simulated               AS Simulated,
+                TRIM(forecast_month)    AS ForecastMonth
             """;
 
         var inserted = await conn.QuerySingleAsync<TransferDecisionRecordDto>(
@@ -864,10 +1011,11 @@ public class HealthRepository(NpgsqlDataSource dataSource)
                     destinationCnes,
                     bedCount = input.BedCount,
                     status = input.NormalizedStatus,
-                    originRateBefore = evaluation.OriginBefore.OccupancyRate,
-                    originRateAfter = evaluation.OriginAfter.OccupancyRate,
-                    destinationRateBefore = evaluation.DestinationBefore.OccupancyRate,
-                    destinationRateAfter = evaluation.DestinationAfter.OccupancyRate,
+                    originRateBefore = window?.OriginBefore.PressurePercent ?? referenceEvaluation!.OriginBefore.OccupancyRate,
+                    originRateAfter = window?.OriginAfter.PressurePercent ?? referenceEvaluation!.OriginAfter.OccupancyRate,
+                    destinationRateBefore = window?.DestinationBefore.PressurePercent ?? referenceEvaluation!.DestinationBefore.OccupancyRate,
+                    destinationRateAfter = window?.DestinationAfter.PressurePercent ?? referenceEvaluation!.DestinationAfter.OccupancyRate,
+                    forecastMonth = window?.OriginBefore.WindowStart.ToString("yyyy-MM", CultureInfo.InvariantCulture),
                     distanceKm,
                     decidedByUserId = input.ManagerUserId,
                     note = string.IsNullOrWhiteSpace(input.Note) ? null : input.Note.Trim()
@@ -905,7 +1053,8 @@ public class HealthRepository(NpgsqlDataSource dataSource)
                    distance_km             AS DistanceKm,
                    decided_at              AS DecidedAt,
                    note                    AS Note,
-                   simulated               AS Simulated
+                   simulated               AS Simulated,
+                   TRIM(forecast_month)    AS ForecastMonth
               FROM sauru.transfer_decision
              WHERE (@regionId IS NULL OR health_region_code = @regionId)
              ORDER BY decided_at DESC, id DESC
@@ -920,6 +1069,72 @@ public class HealthRepository(NpgsqlDataSource dataSource)
         return rows.ToList();
     }
 
+    private sealed record RegionalCoverageRow(
+        int RegisteredMunicipalities,
+        int MunicipalitiesWithBedsAndAdmissions,
+        bool HasRegionalFlow);
+
+    public async Task<RegionalDataCoverageDto> GetRegionalDataCoverageAsync(
+        string regionId,
+        string bedType,
+        string referenceMonth,
+        CancellationToken ct = default)
+    {
+        var bedFilter = GetBedFilterClause(bedType);
+        var flowStartMonth = ForecastService.AddMonths(referenceMonth, -2);
+        var sql = $"""
+            WITH regional_municipalities AS (
+                SELECT ibge6
+                  FROM sauru.municipality
+                 WHERE health_region_code = @regionId
+            ),
+            municipalities_with_beds AS (
+                SELECT mb.ibge6
+                  FROM sauru.monthly_bed mb
+                  JOIN regional_municipalities m ON m.ibge6 = mb.ibge6
+                 WHERE mb.reference_month = @referenceMonth
+                   AND ({bedFilter})
+                 GROUP BY mb.ibge6
+                HAVING SUM(mb.sus_beds) > 0
+            ),
+            covered_municipalities AS (
+                SELECT b.ibge6
+                  FROM municipalities_with_beds b
+                 WHERE EXISTS (
+                     SELECT 1 FROM sauru.monthly_admission a
+                      WHERE a.ibge6 = b.ibge6 AND a.reference_month = @referenceMonth
+                 )
+            )
+            SELECT (SELECT COUNT(*)::int FROM regional_municipalities) AS RegisteredMunicipalities,
+                   (SELECT COUNT(*)::int FROM covered_municipalities) AS MunicipalitiesWithBedsAndAdmissions,
+                   EXISTS (
+                       SELECT 1
+                         FROM sauru.patient_flow f
+                         JOIN covered_municipalities o ON o.ibge6 = f.residence_ibge6
+                         JOIN covered_municipalities d ON d.ibge6 = f.hospitalization_ibge6
+                        WHERE f.reference_month BETWEEN @flowStartMonth AND @referenceMonth
+                          AND f.residence_ibge6 <> f.hospitalization_ibge6
+                          AND f.admissions > 0
+                   ) AS HasRegionalFlow
+            """;
+
+        await using var conn = await _dataSource.OpenConnectionAsync(ct);
+        var row = await conn.QuerySingleAsync<RegionalCoverageRow>(
+            new CommandDefinition(
+                sql,
+                new { regionId, referenceMonth, flowStartMonth, icuCodes = OccupancyCalculator.AdultIcuBedTypeCodes },
+                cancellationToken: ct));
+
+        return new RegionalDataCoverageDto(
+            RegionId: regionId,
+            ReferenceMonth: referenceMonth,
+            BedType: bedType,
+            RegisteredMunicipalities: row.RegisteredMunicipalities,
+            MunicipalitiesWithBedsAndAdmissions: row.MunicipalitiesWithBedsAndAdmissions,
+            HasRegionalFlow: row.HasRegionalFlow,
+            MeetsMinimumCoverage: row.MunicipalitiesWithBedsAndAdmissions >= 2 && row.HasRegionalFlow);
+    }
+
     public async Task<DataGovernanceResponse> GetDataGovernanceAsync(
         string referenceMonth,
         CancellationToken ct = default)
@@ -930,7 +1145,10 @@ public class HealthRepository(NpgsqlDataSource dataSource)
                    period_label AS PeriodLabel,
                    record_count AS RecordCount,
                    status       AS Status,
-                   loaded_at    AS LoadedAt
+                   loaded_at    AS LoadedAt,
+                   load_kind AS LoadKind,
+                   source_reference AS SourceReference,
+                   expected_record_count AS ExpectedRecordCount
               FROM sauru.data_ingestion_log
              ORDER BY source_name ASC, dataset_name ASC
             """;
@@ -943,12 +1161,18 @@ public class HealthRepository(NpgsqlDataSource dataSource)
             Source: row.SourceName,
             Dataset: DatasetDescriptions.GetValueOrDefault(row.DatasetName, row.DatasetName),
             Period: row.PeriodLabel,
-            Completeness: string.Equals(row.Status, "Completo", StringComparison.OrdinalIgnoreCase) && row.RecordCount > 0
-                ? "100%"
-                : "Parcial",
-            Kind: "Agregado oficial",
+            Completeness: row.RecordCount == 0
+                ? "Sem registros"
+                : row.ExpectedRecordCount == row.RecordCount ? "Contagem conferida" : "Contagem não verificada",
+            Kind: row.LoadKind switch
+            {
+                DataLoadManifest.Official => "Origem oficial declarada",
+                DataLoadManifest.Synthetic => "Sintético",
+                _ => "Origem não documentada"
+            },
             Status: row.Status,
-            RecordCount: row.RecordCount)).ToList();
+            RecordCount: row.RecordCount,
+            SourceReference: row.SourceReference)).ToList();
 
         var totalLoadedRecords = logRows.Sum(r => r.RecordCount);
         DateTime? lastLoadedAt = logRows.Count > 0 ? logRows.Max(r => r.LoadedAt) : null;
@@ -960,7 +1184,7 @@ public class HealthRepository(NpgsqlDataSource dataSource)
             LastLoadedAt: lastLoadedAt,
             ReferenceMonth: referenceMonth,
             RecentDecisions: recentDecisions,
-            TransparencyNotice: "Nenhum dado individual de paciente é armazenado ou exibido (RN-10). Todos os indicadores oficiais são estritamente agregados a partir de bases públicas (CNES, SIH/SUS, IBGE e SIVEP-Gripe); projeções de 7 dias, simulações de transferência e decisões operacionais aprovadas são identificadas explicitamente como 'simulado'.");
+            TransparencyNotice: "A carga contém dados assistenciais agregados (RN-10). O catálogo mostra as referências declaradas na importação. Previsões e decisões de remanejamento são simuladas.");
     }
 
     public async Task<int> ResetDemoDecisionsAsync(CancellationToken ct = default)

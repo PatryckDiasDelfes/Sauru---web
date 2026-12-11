@@ -227,11 +227,18 @@ using (var scope = app.Services.CreateScope())
         if (!await ingestionService.HasLoadedDataAsync())
         {
             var dataDirectory = DataIngestionService.LocateDataDirectory(builder.Configuration["Sauru:DataDirectory"]);
-            var summary = await ingestionService.IngestDirectoryAsync(dataDirectory);
-            app.Logger.LogInformation(
-                "Ingestão automática concluída: {TotalRecords} registros carregados ({TablesLoaded} tabela(s)).",
-                summary.TotalRecords,
-                summary.TablesLoaded);
+            if (Directory.EnumerateFiles(dataDirectory, "*.csv", SearchOption.AllDirectories).Any())
+            {
+                var summary = await ingestionService.IngestDirectoryAsync(dataDirectory);
+                app.Logger.LogInformation(
+                    "Ingestão automática concluída: {TotalRecords} registros carregados ({TablesLoaded} tabela(s)).",
+                    summary.TotalRecords,
+                    summary.TablesLoaded);
+            }
+            else
+            {
+                app.Logger.LogInformation("Nenhum CSV encontrado em {DataDirectory}. Ingestão automática adiada.", dataDirectory);
+            }
         }
         else
         {

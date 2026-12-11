@@ -76,7 +76,7 @@ class _AgentDrawerState extends State<AgentDrawer> {
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   const Text('Assistente IA · SAURU', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 16)),
                   Text(
-                    'CIR $regionName · ${BedTypes.label(s.bedType)} · ${fmtMonthLabel(s.referenceMonth)}',
+                    'CIR $regionName · ${BedTypes.label(s.bedType)} · ${s.referenceMonthLabel}',
                     overflow: TextOverflow.ellipsis,
                     style: const TextStyle(color: Colors.white70, fontSize: 12),
                   ),

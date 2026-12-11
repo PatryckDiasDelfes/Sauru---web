@@ -499,16 +499,28 @@ public static class DeterministicResponseBuilder
         var sb = new StringBuilder();
         sb.AppendFormat(
             PtBr,
-            "Encontrei {0} receptor(es) viável(is) na CIR {1} ({2}) para {3} em {4} (RN-07, ordenados por menor distância):\n",
+            "Encontrei {0} receptor(es) viável(is) na CIR {1} ({2}) para {3} em {4} (RN-07, {5}).\n",
             receivers.Count,
             origin.HealthRegionId,
             origin.HealthRegionName,
             origin.Name,
-            bedLabel);
+            bedLabel,
+            receivers.Any(r => r.ProjectedDemand is not null)
+                ? "ordenados pelo fluxo médio, com desempate por distância e pressão"
+                : "ordenados por menor distância");
 
         for (var i = 0; i < receivers.Count; i++)
         {
             var r = receivers[i];
+            if (r.ProjectedDemand is { } projection)
+            {
+                sb.AppendFormat(PtBr,
+                    "• {0}º {1}, pressão projetada de {2:0.0}%, folga de {3} leito(s) equivalentes e {4:0.0} km. {5}\n",
+                    i + 1, r.MunicipalityName, projection.PressurePercent, r.SafeReceptionCapacity,
+                    r.DistanceKm, r.RankingReason);
+                continue;
+            }
+
             sb.AppendFormat(
                 PtBr,
                 "• {0}º {1}: {2:0.0}% atual ({3}/{4} leitos), folga segura de {5} leito(s) (< 85%), {6:0.0} km e fluxo de {7} int./mês.\n",
@@ -532,6 +544,28 @@ public static class DeterministicResponseBuilder
         int maxSafeBedsAtDestination,
         double? safeRateAtMax)
     {
+        if (simulation.ProjectedWindow is { } window)
+        {
+            if (!simulation.Feasible)
+            {
+                var reason = simulation.BlockReason ?? simulation.Rationale;
+                return maxSafeBedsAtDestination > 0 && safeRateAtMax.HasValue
+                    ? reason + string.Format(PtBr,
+                        " Na mesma janela, até {0} leito(s) equivalentes deixariam o destino em {1:0.0}%.",
+                        maxSafeBedsAtDestination, safeRateAtMax.Value)
+                    : reason;
+            }
+
+            var origin = window.OriginLeavesCritical
+                ? "A origem sai da faixa crítica."
+                : window.OriginAfter.Status == OccupancyStatuses.Critical
+                    ? "A origem permanece na faixa crítica."
+                    : "A origem fica fora da faixa crítica.";
+            return $"{simulation.Rationale} {origin} O destino fica abaixo de 85%. Decisão simulada sujeita à aprovação do gestor (RN-09).";
+        }
+        if (simulation.UsesProjectedWindow)
+            return simulation.BlockReason ?? simulation.Rationale;
+
         var bedLabel = FormatBedLabel(simulation.BedType);
         var sb = new StringBuilder();
 

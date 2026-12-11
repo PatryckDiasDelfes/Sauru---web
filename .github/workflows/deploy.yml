@@ -30,39 +30,26 @@ jobs:
         id: ecr
         uses: aws-actions/amazon-ecr-login@v2
 
-      - name: Imagem do app (Flutter)
+      - name: Publicar imagens do SAURU
         env:
-          IMG: ${{ steps.ecr.outputs.registry }}/sauru-web
+          REGISTRY: ${{ steps.ecr.outputs.registry }}
+          TAG: ${{ github.sha }}
         run: |
-          docker build -t $IMG:${{ github.sha }} .
-          docker push $IMG:${{ github.sha }}
-
-      - name: Imagem da API (se existir)
-        id: api
-        env:
-          IMG: ${{ steps.ecr.outputs.registry }}/sauru-api
-        run: |
-          if [ -f api/Dockerfile ]; then
-            docker build -t $IMG:${{ github.sha }} ./api
-            docker push $IMG:${{ github.sha }}
-            echo "has_api=1" >> $GITHUB_OUTPUT
-          else
-            echo "Sem pasta api/ ainda, pulando."
-            echo "has_api=0" >> $GITHUB_OUTPUT
-          fi
+          bash deploy/build-images.sh
+          docker push "$REGISTRY/sauru-web:$TAG"
+          docker push "$REGISTRY/sauru-api:$TAG"
 
       - name: Atualizar o servidor
         env:
           REGISTRY: ${{ steps.ecr.outputs.registry }}
           TAG: ${{ github.sha }}
-          HAS_API: ${{ steps.api.outputs.has_api }}
         run: |
           B64=$(tar czf - -C deploy . | base64 -w0)
           cat > params.json <<JSON
           {"commands":[
             "mkdir -p /opt/sauru",
             "echo $B64 | base64 -d | tar xzf - -C /opt/sauru",
-            "REGISTRY=$REGISTRY TAG=$TAG HAS_API=$HAS_API bash /opt/sauru/deploy.sh"
+            "REGISTRY=$REGISTRY TAG=$TAG AWS_REGION=$AWS_REGION bash /opt/sauru/deploy.sh"
           ]}
           JSON
           CMD_ID=$(aws ssm send-command \
@@ -72,14 +59,15 @@ jobs:
             --query Command.CommandId --output text)
           for i in $(seq 1 30); do
             sleep 10
-            STATUS=$(aws ssm list-commands --command-id $CMD_ID --query 'Commands[0].Status' --output text)
+            STATUS=$(aws ssm list-commands --command-id "$CMD_ID" --query 'Commands[0].Status' --output text)
             echo "Status: $STATUS"
             case $STATUS in
               Success) exit 0 ;;
               Failed|Cancelled|TimedOut)
-                aws ssm list-command-invocations --command-id $CMD_ID --details \
+                aws ssm list-command-invocations --command-id "$CMD_ID" --details \
                   --query 'CommandInvocations[].CommandPlugins[].Output' --output text
                 exit 1 ;;
             esac
           done
-          echo "Demorou demais"; exit 1
+          echo "Tempo limite do deploy excedido."
+          exit 1

@@ -858,11 +858,26 @@ public sealed class DeterministicAgentEngine(
                 ConversationContext: previousContext);
         }
 
-        var (maxSafeDestRaw, _) = ComputeMaxSafeInbound(simulation.DestinationBefore);
-        var maxSafeTransfer = Math.Min(maxSafeDestRaw, simulation.OriginBefore.OccupiedBeds);
-        var safeRateAtMax = maxSafeTransfer > 0
-            ? OccupancyCalculator.CalculateRate(simulation.DestinationBefore.OccupiedBeds + maxSafeTransfer, simulation.DestinationBefore.TotalBeds)
-            : (double?)null;
+        var maxSafeTransfer = 0;
+        double? safeRateAtMax = null;
+        if (simulation.ProjectedWindow is { } projectedWindow)
+        {
+            var originBeds = projectedWindow.OriginBefore.DemandBedDays
+                / OccupancyCalculator.GetWindowDays(projectedWindow.OriginBefore);
+            maxSafeTransfer = (int)Math.Min(
+                originBeds, OccupancyCalculator.CalculateSafeReceptionCapacity(projectedWindow.DestinationBefore));
+            if (maxSafeTransfer > 0)
+                safeRateAtMax = OccupancyCalculator.ApplyProjectedBedAdjustment(
+                    projectedWindow.DestinationBefore, maxSafeTransfer).PressurePercent;
+        }
+        else if (!simulation.UsesProjectedWindow)
+        {
+            var (maxSafeDestRaw, _) = ComputeMaxSafeInbound(simulation.DestinationBefore);
+            maxSafeTransfer = Math.Min(maxSafeDestRaw, simulation.OriginBefore.OccupiedBeds);
+            if (maxSafeTransfer > 0)
+                safeRateAtMax = OccupancyCalculator.CalculateRate(
+                    simulation.DestinationBefore.OccupiedBeds + maxSafeTransfer, simulation.DestinationBefore.TotalBeds);
+        }
         var baseReply = DeterministicResponseBuilder.BuildSimulationReply(
             simulation,
             matchedReceiver,
