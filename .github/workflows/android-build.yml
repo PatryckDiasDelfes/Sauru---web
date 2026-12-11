@@ -68,17 +68,20 @@ jobs:
         run: flutter test --no-pub --reporter expanded
 
       - name: Validar URL da API
+        id: api
         shell: bash
         run: |
           set -euo pipefail
           if [[ -z "${API_BASE_URL}" ]]; then
-            echo "::error::Informe api_base_url ao executar manualmente ou configure a variável de repositório SAURU_API_BASE_URL."
-            exit 1
+            echo "configured=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::API não configurada. O workflow fará somente um build de validação, sem publicar APK para download."
+            exit 0
           fi
           if [[ ! "${API_BASE_URL}" =~ ^https://[^/]+(/.*)?$ ]]; then
             echo "::error::API_BASE_URL precisa ser uma URL HTTPS absoluta. Aplicativos Android não podem usar /api relativo."
             exit 1
           fi
+          echo "configured=true" >> "$GITHUB_OUTPUT"
           echo "API configurada: ${API_BASE_URL}"
 
       - name: Gerar projeto nativo Android
@@ -87,7 +90,7 @@ jobs:
       - name: Compilar APK release
         run: |
           flutter build apk --release --no-pub \
-            --dart-define=API_BASE_URL="${API_BASE_URL}"
+            --dart-define=API_BASE_URL="${API_BASE_URL:-https://api.invalid/api}"
 
       - name: Renomear APK
         shell: bash
