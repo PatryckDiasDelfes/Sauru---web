@@ -204,3 +204,30 @@ e `docker compose up`. Para usar outra sub-rede Docker, execute
 - `lib/widgets/charts.dart` — sparkline, gráficos e mapa via `CustomPainter` (com parser dos paths SVG originais)
 - `lib/widgets/common.dart` — painéis, dropdowns, grade responsiva etc.
 - `lib/pages/` — as 6 telas
+
+## Publicação na AWS
+
+O workflow **Deploy na AWS** usa os mesmos Dockerfiles da execução local e
+publica as duas imagens no ECR. O script executado pelo SSM em
+`/opt/sauru` lê os parâmetros abaixo no Parameter Store da região `us-east-1`.
+
+- `/sauru/prod/DB_HOST`, `/sauru/prod/DB_NAME`, `/sauru/prod/DB_USER` e
+  `/sauru/prod/DB_PASSWORD` configuram o PostgreSQL.
+- `/sauru/prod/JWT_KEY` é a chave de assinatura da API e precisa ter pelo
+  menos 32 bytes.
+- `/sauru/prod/MANAGER_PASSWORD` define a senha inicial de `gestor.regional`.
+
+A instância que executa o SSM precisa poder ler esses parâmetros, descriptografar
+os valores protegidos e baixar ambas as imagens do ECR. O usuário do PostgreSQL
+precisa ter permissão para aplicar as migrações do esquema `sauru`. A carga
+automática de arquivos fica desativada na configuração da AWS.
+
+O workflow **Validar deploy do SAURU** roda nos pull requests para `main`. Ele
+constrói as mesmas imagens, sobe a configuração de produção com PostgreSQL
+temporário e confere a carga sintética, o painel e os cenários de remanejamento.
+Para repetir a verificação em uma máquina com Docker, Bash e Python 3, execute
+na raiz do repositório.
+
+```bash
+bash deploy/verify-deploy.sh
+```

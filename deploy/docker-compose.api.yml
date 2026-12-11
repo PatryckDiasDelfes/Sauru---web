@@ -1,8 +1,22 @@
 services:
   api:
-    image: ${REGISTRY}/sauru-api:${TAG}
+    image: "${REGISTRY:?Defina REGISTRY}/sauru-api:${TAG:?Define TAG}"
     restart: always
     environment:
       ASPNETCORE_ENVIRONMENT: Production
-      ASPNETCORE_URLS: http://+:8080
-      ConnectionStrings__Default: "Host=${DB_HOST};Port=5432;Database=${DB_NAME};Username=${DB_USER};Password=${DB_PASSWORD};SSL Mode=Require;Trust Server Certificate=true"
+      ASPNETCORE_HTTP_PORTS: "8080"
+      ConnectionStrings__Sauru: "Host=${DB_HOST:?Defina DB_HOST};Port=5432;Database=${DB_NAME:?Defina DB_NAME};Username=${DB_USER:?Defina DB_USER};Search Path=sauru;SSL Mode=${DB_SSL_MODE:-Require}"
+      PGPASSWORD: "${DB_PASSWORD:?Define DB_PASSWORD}"
+      Jwt__Key: "${JWT_KEY:?Define JWT_KEY}"
+      MANAGER__Password: "${MANAGER_PASSWORD:?Define MANAGER_PASSWORD}"
+      Proxy__TrustedNetworks: "${SAURU_DEPLOY_SUBNET:-172.30.35.0/24}"
+      Startup__AutoMigrate: "true"
+      Startup__AutoIngest: "false"
+    healthcheck:
+      test: ["CMD", "curl", "--fail", "--silent", "--show-error", "--max-time", "4", "http://127.0.0.1:8080/health"]
+      interval: 5s
+      timeout: 5s
+      start_period: 30s
+      retries: 12
+    networks:
+      - sauru-net

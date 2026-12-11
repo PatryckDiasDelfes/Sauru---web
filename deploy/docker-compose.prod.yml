@@ -1,6 +1,25 @@
 services:
   web:
-    image: ${REGISTRY}/sauru-web:${TAG}
+    image: "${REGISTRY:?Defina REGISTRY}/sauru-web:${TAG:?Define TAG}"
     restart: always
     ports:
-      - "80:80"
+      - "${SAURU_WEB_BIND:-0.0.0.0}:${SAURU_WEB_PORT:-80}:80"
+    depends_on:
+      api:
+        condition: service_healthy
+        restart: true
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1/ && wget -q -O /dev/null http://127.0.0.1/api/health"]
+      interval: 5s
+      timeout: 5s
+      start_period: 10s
+      retries: 6
+    networks:
+      - sauru-net
+
+networks:
+  sauru-net:
+    driver: bridge
+    ipam:
+      config:
+        - subnet: "${SAURU_DEPLOY_SUBNET:-172.30.35.0/24}"

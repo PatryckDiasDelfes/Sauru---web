@@ -1,0 +1,18 @@
+name: Validar deploy do SAURU
+
+on:
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: Validate images and synthetic scenario
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - name: Test production configuration locally
+        run: bash deploy/verify-deploy.sh
