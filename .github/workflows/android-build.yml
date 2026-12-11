@@ -58,6 +58,15 @@ jobs:
           channel: stable
           cache: true
 
+      - name: Resolver dependências
+        run: flutter pub get
+
+      - name: Análise estática
+        run: flutter analyze --no-pub
+
+      - name: Testes Flutter
+        run: flutter test --no-pub --reporter expanded
+
       - name: Validar URL da API
         shell: bash
         run: |
@@ -71,15 +80,6 @@ jobs:
             exit 1
           fi
           echo "API configurada: ${API_BASE_URL}"
-
-      - name: Resolver dependências
-        run: flutter pub get
-
-      - name: Análise estática
-        run: flutter analyze --no-pub
-
-      - name: Testes Flutter
-        run: flutter test --no-pub --reporter expanded
 
       - name: Gerar projeto nativo Android
         run: bash tooling/android/prepare-android.sh
